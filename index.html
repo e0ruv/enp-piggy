@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090c">
+<meta name="description" content="하루 10만원 · 목표 2,000만원 저금통. 200일 챌린지 스탬프 보드와 입출금 기록.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="enp piggy">
+<title>enp piggy — 2000만원 저금통</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2307090c'/%3E%3Cpath d='M18 26c0-7 6-11 14-11s14 4 14 11c0 3-1.4 5.6-3.8 7.4V45a4 4 0 0 1-4 4h-2v-4h-8v4h-2a4 4 0 0 1-4-4V33.4C19.4 31.6 18 29 18 26z' fill='%2310b981'/%3E%3Cpath d='M26 22h12' stroke='%2307090c' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='26' r='2.6' fill='%2307090c'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="bg-glow" aria-hidden="true"></div>
+<div class="bg-grid" aria-hidden="true"></div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M4 11.5C4 7.6 7.6 4.8 12 4.8s8 2.8 8 6.7c0 2-1 3.7-2.6 4.8V19a2 2 0 0 1-2 2h-1v-2.2H9.6V21h-1a2 2 0 0 1-2-2v-2.7C5 15.2 4 13.5 4 11.5Z" fill="currentColor" opacity=".95"/>
+          <path d="M9 9.6h6" stroke="#07090c" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="17.4" cy="10.6" r="1.15" fill="#07090c"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>enp piggy</h1>
+        <span>2,000만원 저금통</span>
+      </div>
+    </div>
+    <button class="icon-btn" id="settingsBtn" aria-label="설정" title="설정">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+        <path d="M3.5 7.5h10M18.5 7.5h2M3.5 16.5h2.5M12 16.5h8.5"/>
+        <circle cx="16" cy="7.5" r="2.4"/>
+        <circle cx="8.2" cy="16.5" r="2.4"/>
+      </svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- 저금통 대시보드 -->
+    <section class="card hero" aria-label="저금통 현황">
+      <div class="hero-top">
+        <div class="hero-main">
+          <p class="eyebrow">지금 모은 돈</p>
+          <div class="amount">
+            <span id="totalMain">0</span><span class="unit">원</span>
+          </div>
+          <p class="goal-line">
+            목표 <b id="goalSmall">20,000,000원</b>
+            <span class="dot-sep">·</span>
+            <b class="accent" id="pctLine">0%</b> 달성
+          </p>
+          <p class="today-line" id="todayLine">오늘 0원 · 목표 100,000원</p>
+        </div>
+
+        <div class="jar-wrap" aria-hidden="true">
+          <div class="jar" id="jar">
+            <svg viewBox="0 0 120 158" class="jar-svg">
+              <defs>
+                <linearGradient id="liquidGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#34e0b0"/>
+                  <stop offset="55%" stop-color="#10b981"/>
+                  <stop offset="100%" stop-color="#0b7a63"/>
+                </linearGradient>
+                <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity=".20"/>
+                  <stop offset="45%" stop-color="#ffffff" stop-opacity=".04"/>
+                  <stop offset="100%" stop-color="#ffffff" stop-opacity=".11"/>
+                </linearGradient>
+                <linearGradient id="lidGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#2ef2c0"/>
+                  <stop offset="100%" stop-color="#0e9f7d"/>
+                </linearGradient>
+                <clipPath id="jarClip">
+                  <rect x="16" y="40" width="88" height="102" rx="24"/>
+                </clipPath>
+              </defs>
+
+              <!-- 유리 몸통 -->
+              <rect x="16" y="40" width="88" height="102" rx="24" fill="url(#glassGrad)" stroke="#ffffff" stroke-opacity=".22" stroke-width="1.4"/>
+              <!-- 액체 -->
+              <g clip-path="url(#jarClip)">
+                <rect id="jarLiquid" x="16" y="142" width="88" height="0" fill="url(#liquidGrad)"/>
+                <ellipse id="jarWave" cx="60" cy="142" rx="46" ry="4" fill="#4bf0c6" opacity=".55"/>
+                <g id="jarCoins" opacity=".95"></g>
+              </g>
+              <!-- 하이라이트 -->
+              <path d="M31 52c0-2.2 1.8-4 4-4h6" stroke="#ffffff" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round"/>
+
+              <!-- 목 & 뚜껑 -->
+              <rect x="34" y="26" width="52" height="20" rx="9" fill="url(#glassGrad)" stroke="#ffffff" stroke-opacity=".20" stroke-width="1.2"/>
+              <rect x="30" y="14" width="60" height="15" rx="7.5" fill="url(#lidGrad)"/>
+              <path d="M44 21.5h32" stroke="#04241c" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+              <path d="M36 15.6h14" stroke="#ffffff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="jar-badge" id="jarBadge">0%</span>
+          </div>
+          <p class="jar-caption" id="jarCaption">하루 <b>10만원</b>씩 200일</p>
+        </div>
+      </div>
+
+      <div class="progress" role="progressbar" aria-labelledby="pctLine" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+        <div class="progress-sheen" id="progressSheen"></div>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <span>남은 금액</span>
+          <b id="statRemain">—</b>
+        </div>
+        <div class="stat">
+          <span>연속 저금</span>
+          <b id="statStreak">—</b>
+        </div>
+        <div class="stat">
+          <span>하루 페이스</span>
+          <b id="statPace">—</b>
+        </div>
+      </div>
+
+      <div class="eta-box" id="etaBox">
+        <div class="eta-row">
+          <span class="eta-label">계획 페이스 완주</span>
+          <b id="etaPlan">—</b>
+        </div>
+        <div class="eta-row">
+          <span class="eta-label">실제 페이스 예상</span>
+          <b id="etaReal">—</b>
+        </div>
+        <div class="eta-row">
+          <span class="eta-label">목표일까지</span>
+          <b id="etaTarget">—</b>
+        </div>
+      </div>
+    </section>
+
+    <!-- 빠른 입금 / 출금 -->
+    <section class="card actions" aria-label="빠른 입금">
+      <div class="seg" role="group" aria-label="입금 또는 출금">
+        <button class="seg-btn is-on" data-type="in" aria-pressed="true">저금</button>
+        <button class="seg-btn" data-type="out" aria-pressed="false">출금</button>
+      </div>
+
+      <div class="quick">
+        <button class="quick-main" id="quickMain">
+          <span class="qm-label" id="qmLabel">오늘 저금</span>
+          <span class="qm-amount" id="qmAmount">+100,000원</span>
+        </button>
+        <button class="quick-sub" data-quick="half"><span id="halfLabel">+5만</span></button>
+        <button class="quick-sub" data-quick="tenth"><span id="tenthLabel">+1만</span></button>
+      </div>
+
+      <button class="ghost-btn" id="customBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        직접 입력 <em>금액 · 날짜 · 메모</em>
+      </button>
+    </section>
+
+    <!-- 200일 챌린지 보드 -->
+    <section class="card board-card" aria-label="200일 챌린지 보드">
+      <div class="card-head">
+        <h2>200일 챌린지</h2>
+        <span class="pill" id="boardCount">0 / 200칸</span>
+      </div>
+      <div class="milestones" id="milestones"></div>
+      <div class="board" id="board" aria-label="2,000만원까지 200칸 스탬프"></div>
+      <p class="board-note">1칸 = <b id="cellLabel">100,000원</b> · 200칸을 모두 채우면 목표 달성</p>
+    </section>
+
+    <div class="split">
+      <!-- 월별 요약 -->
+      <section class="card monthly-card" aria-label="월별 요약">
+        <div class="card-head">
+          <h2>월별 요약</h2>
+          <span class="pill soft" id="monthCount">0개월</span>
+        </div>
+        <ul class="monthly-list" id="monthlyList"></ul>
+      </section>
+
+      <!-- 저금 내역 -->
+      <section class="card history-card" aria-label="저금 내역">
+        <div class="card-head">
+          <h2>저금 내역</h2>
+          <span class="pill soft" id="historyCount">0건</span>
+        </div>
+        <ul class="history-list" id="historyList"></ul>
+        <div class="empty" id="historyEmpty">
+          <p>아직 기록이 없어요</p>
+          <span>+10만원 버튼으로 첫 칸을 채워 보세요</span>
+        </div>
+      </section>
+    </div>
+
+    <p class="foot-note">기록은 이 기기 브라우저에만 저장돼요 · 설정에서 JSON으로 백업할 수 있어요</p>
+  </main>
+</div>
+
+<!-- ===== 입출금 입력 시트 ===== -->
+<div class="sheet-backdrop" id="entrySheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="entryTitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="entryTitle">저금하기</h2>
+      <button class="icon-btn sm" data-close="entrySheet" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="seg sm" role="group" aria-label="입금 또는 출금" id="entrySeg">
+      <button class="seg-btn is-on" data-type="in" aria-pressed="true">저금</button>
+      <button class="seg-btn" data-type="out" aria-pressed="false">출금</button>
+    </div>
+
+    <label class="field">
+      <span>금액</span>
+      <div class="input-wrap">
+        <input id="entryAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액">
+        <span class="won">원</span>
+        <button class="clear-btn" id="clearAmount" aria-label="금액 지우기" hidden>×</button>
+      </div>
+      <div class="chips" id="amountChips">
+        <button type="button" data-amt="10000">1만</button>
+        <button type="button" data-amt="50000">5만</button>
+        <button type="button" data-amt="100000">10만</button>
+        <button type="button" data-amt="300000">30만</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span>날짜</span>
+      <input id="entryDate" type="date" class="date-input">
+    </label>
+
+    <label class="field">
+      <span>메모 <em>선택</em></span>
+      <input id="entryMemo" type="text" maxlength="40" placeholder="예: 월급날, 용돈 아껴서" autocomplete="off">
+    </label>
+
+    <button class="submit-btn" id="entrySubmit">저금하기</button>
+  </div>
+</div>
+
+<!-- ===== 설정 시트 ===== -->
+<div class="sheet-backdrop" id="settingsSheet" aria-hidden="true">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="settingsTitle">설정</h2>
+      <button class="icon-btn sm" data-close="settingsSheet" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <label class="field">
+      <span>목표 금액</span>
+      <div class="input-wrap">
+        <input id="setGoal" type="text" inputmode="numeric" autocomplete="off" aria-label="목표 금액">
+        <span class="won">원</span>
+      </div>
+    </label>
+
+    <label class="field">
+      <span>하루 목표액</span>
+      <div class="input-wrap">
+        <input id="setDaily" type="text" inputmode="numeric" autocomplete="off" aria-label="하루 목표액">
+        <span class="won">원</span>
+      </div>
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span>시작일</span>
+        <input id="setStart" type="date" class="date-input">
+      </label>
+      <label class="field">
+        <span>목표일</span>
+        <input id="setTarget" type="date" class="date-input">
+      </label>
+    </div>
+
+    <p class="hint" id="paceHint">—</p>
+
+    <div class="sheet-actions">
+      <button class="wide-btn" id="saveSettings">저장</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="data-actions">
+      <button class="data-btn" id="exportBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>
+        JSON 내보내기
+      </button>
+      <button class="data-btn" id="importBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 19V8M8 12l4-4 4 4M5 4h14"/></svg>
+        JSON 불러오기
+      </button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <button class="danger-btn" id="resetBtn">모두 초기화</button>
+    <p class="hint center">모든 기록은 이 브라우저 localStorage에만 저장됩니다.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="fx" id="fx" aria-hidden="true"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
