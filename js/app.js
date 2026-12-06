@@ -433,6 +433,13 @@
       '</li>';
     });
     el.historyList.innerHTML = html;
+    markScrollable(el.historyList);
+  }
+
+  function markScrollable(node) {
+    requestAnimationFrame(function () {
+      node.classList.toggle('scrollable', node.scrollHeight > node.clientHeight + 4);
+    });
   }
 
   function esc(s) {
@@ -466,6 +473,7 @@
       return '<li><div><div class="m-name">' + label + '</div><div class="m-sub">' + sub + '</div></div>' +
         '<div class="m-amt' + (v.net < 0 ? ' minus' : '') + '">' + signed(v.net) + '</div></li>';
     }).join('');
+    markScrollable(el.monthlyList);
   }
 
   /* ---------- entry actions ---------- */

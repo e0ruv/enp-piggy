@@ -334,6 +334,10 @@ body.locked{overflow:hidden}
 .split{margin-bottom:14px}
 
 .monthly-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:360px;overflow-y:auto;scrollbar-width:thin}
+.monthly-list.scrollable{
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 26px),transparent);
+  mask-image:linear-gradient(#000 calc(100% - 26px),transparent);
+}
 .monthly-list li{
   display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;
   padding:11px 13px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.05);
@@ -347,6 +351,10 @@ body.locked{overflow:hidden}
   list-style:none;margin:0;padding:0;display:grid;gap:6px;
   max-height:420px;overflow-y:auto;scrollbar-width:thin;
   -webkit-overflow-scrolling:touch;
+}
+.history-list.scrollable{
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 26px),transparent);
+  mask-image:linear-gradient(#000 calc(100% - 26px),transparent);
 }
 .history-list li{
   display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:14px;
@@ -519,7 +527,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7);opacity:.6
   }
   .hero-top{display:contents}
   .hero-main{grid-area:main;padding-top:2px}
-  .jar-wrap{grid-area:jar;width:100%;justify-content:center;align-items:center;align-self:start}
+  .jar-wrap{grid-area:jar;width:100%;flex-direction:column;justify-content:center;align-items:center;align-self:start}
   .jar{width:172px}
   .jar-svg{width:172px}
   .jar-caption{display:block;text-align:center;font-size:11.5px;font-weight:650;color:var(--txt-3);margin:12px 0 0;line-height:1.5;white-space:nowrap}
