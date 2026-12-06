@@ -3,7 +3,7 @@
 하루 10만원씩 200일, 2,000만원을 모으는 저금통 웹앱.
 순수 정적 HTML/CSS/JS 한 장짜리 앱이라 빌드 없이 GitHub Pages에 그대로 올라갑니다.
 
-- 라이브(예정): https://e0ruv.github.io/enp-piggy/
+- 라이브: https://e0ruv.github.io/enp-piggy/
 - 로컬 실행: `python3 -m http.server 8000` 후 `http://localhost:8000/`
 
 ## 기능
