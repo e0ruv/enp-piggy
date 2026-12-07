@@ -610,6 +610,15 @@
     historyList: $('historyList'),
     historyCount: $('historyCount'),
     historyEmpty: $('historyEmpty'),
+    actionsCard: $('actionsCard'),
+    balPanel: $('balPanel'),
+    balNow: $('balNow'),
+    balInput: $('balInput'),
+    balClear: $('balClear'),
+    balDate: $('balDate'),
+    balMemo: $('balMemo'),
+    balPreview: $('balPreview'),
+    balSubmit: $('balSubmit'),
     toast: $('toast'),
     fx: $('fx')
   };
@@ -681,16 +690,17 @@
     // quick buttons
     var half = Math.round(state.dailyGoal / 2);
     var tenth = Math.round(state.dailyGoal / 10);
-    el.qmLabel.textContent = mode === 'in' ? '오늘 저금' : '오늘 출금';
-    el.qmAmount.textContent = (mode === 'in' ? '+' : '−') + won(state.dailyGoal);
-    el.halfLabel.textContent = (mode === 'in' ? '+' : '−') + fmt(half);
-    el.tenthLabel.textContent = (mode === 'in' ? '+' : '−') + fmt(tenth);
+    el.qmLabel.textContent = mode === 'out' ? '오늘 출금' : '오늘 저금';
+    el.qmAmount.textContent = (mode === 'out' ? '−' : '+') + won(state.dailyGoal);
+    el.halfLabel.textContent = (mode === 'out' ? '−' : '+') + fmt(half);
+    el.tenthLabel.textContent = (mode === 'out' ? '−' : '+') + fmt(tenth);
     el.quickMain.classList.toggle('out', mode === 'out');
 
     renderBoard(m);
     renderMilestones(m);
     renderHistory();
     renderMonthly();
+    if (mode === 'bal') updateBalancePreview();
 
     if (el.boardTitle) el.boardTitle.textContent = m.cells + '일 챌린지';
     if (el.boardCells) el.boardCells.textContent = m.cells;
@@ -872,8 +882,9 @@
   }
 
   /* ---------- entry actions ---------- */
-  function addEntry(rawAmount, dateISO, memo, type) {
-    if (bootPending) { toast('기록을 불러오는 중이에요'); return false; }
+  function addEntry(rawAmount, dateISO, memo, type, opts) {
+    var o = opts || {};
+    if (bootPending) { if (!o.quiet) toast('기록을 불러오는 중이에요'); return false; }
     var amount = Math.abs(Math.round(Number(rawAmount) || 0));
     if (!amount) return false;
     if (!parseISO(dateISO)) dateISO = todayISO();
@@ -900,15 +911,15 @@
       for (var i = 0; i < marks.length; i++) {
         if (beforePct < marks[i] && afterPct >= marks[i]) {
           celebrate(Math.round(marks[i] * 100));
-          toast('🎉 ' + Math.round(marks[i] * 100) + '% 달성 · ' + won(state.goal * marks[i]) + ' 돌파!');
+          if (!o.quiet) toast('🎉 ' + Math.round(marks[i] * 100) + '% 달성 · ' + won(state.goal * marks[i]) + ' 돌파!');
           return true;
         }
       }
       var goalDone = before < state.goal && after >= state.goal;
       if (goalDone) return true;
-      toast(won(amount) + ' 저금했어요 · ' + won(Math.max(0, state.goal - after)) + ' 남았어요');
+      if (!o.quiet) toast(won(amount) + ' 저금했어요 · ' + won(Math.max(0, state.goal - after)) + ' 남았어요');
     } else {
-      toast(won(amount) + ' 출금했어요');
+      if (!o.quiet) toast(won(amount) + ' 출금했어요');
     }
     return true;
   }
@@ -1466,7 +1477,7 @@
   }
 
   function openEntrySheet(type, preset) {
-    setEntryType(type);
+    setEntryType(type === 'out' ? 'out' : 'in');
     $('entryDate').value = todayISO();
     $('entryMemo').value = '';
     var inp = $('entryAmount');
@@ -1523,18 +1534,91 @@
   });
 
   /* ---------- quick actions ---------- */
-  Array.prototype.forEach.call(document.querySelectorAll('.actions .seg .seg-btn'), function (b) {
-    b.addEventListener('click', function () {
-      mode = b.dataset.type;
-      Array.prototype.forEach.call(document.querySelectorAll('.actions .seg .seg-btn'), function (x) {
-        var on = x.dataset.type === mode;
-        x.classList.toggle('is-on', on);
-        x.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
-      el.seg.dataset.mode = mode;
-      render();
+  function setQuickMode(t) {
+    mode = (t === 'out' || t === 'bal') ? t : 'in';
+    Array.prototype.forEach.call(document.querySelectorAll('.actions .seg .seg-btn'), function (x) {
+      var on = x.dataset.type === mode;
+      x.classList.toggle('is-on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    el.seg.dataset.mode = mode;
+    el.actionsCard.classList.toggle('bal', mode === 'bal');
+    el.balPanel.hidden = mode !== 'bal';
+    if (mode === 'bal') {
+      if (!el.balDate.value) el.balDate.value = todayISO();
+      updateBalancePreview();
+      if (window.innerWidth >= 720) setTimeout(function () { el.balInput.focus(); }, 140);
+    }
+    render();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.actions .seg .seg-btn'), function (b) {
+    b.addEventListener('click', function () { setQuickMode(b.dataset.type); });
   });
+
+  /* ---------- 잔액 입력 (차액 자동 기입) ---------- */
+  function balanceTarget() {
+    if (!el.balInput || !el.balInput.value) return null;
+    return Number(digitsOf(el.balInput.value));
+  }
+
+  function updateBalancePreview() {
+    if (!el.balInput) return;
+    var now = total();
+    var target = balanceTarget();
+    el.balNow.textContent = won(now);
+    el.balClear.hidden = !el.balInput.value;
+
+    if (target === null) {
+      el.balPreview.className = 'bal-preview';
+      el.balPreview.textContent = '잔액을 입력하면 차액을 자동으로 계산해요';
+      el.balSubmit.disabled = true;
+      return;
+    }
+
+    var diff = target - now;
+    if (!diff) {
+      el.balPreview.className = 'bal-preview same';
+      el.balPreview.textContent = '변동 없음 · 이미 같은 잔액이에요';
+      el.balSubmit.disabled = true;
+      return;
+    }
+    if (diff > 0) {
+      el.balPreview.className = 'bal-preview up';
+      el.balPreview.innerHTML = '<b>' + signed(diff) + '원</b> 증가 · 저금으로 자동 기입';
+    } else {
+      el.balPreview.className = 'bal-preview down';
+      el.balPreview.innerHTML = '<b>' + signed(diff) + '원</b> 감소 · 출금으로 자동 기입';
+    }
+    el.balSubmit.disabled = bootPending;
+  }
+
+  function submitBalance() {
+    var target = balanceTarget();
+    if (target === null) return;
+    var now = total();
+    var diff = target - now;
+    if (!diff) { toast('이미 같은 잔액이에요'); return; }
+    var date = el.balDate.value || todayISO();
+    var memo = el.balMemo.value.trim();
+    if (!memo) memo = state.entries.length ? '잔액 반영' : '초기 잔액';
+    var ok = addEntry(Math.abs(diff), date, memo, diff > 0 ? 'in' : 'out', { quiet: true });
+    if (!ok) return;
+    el.balInput.value = '';
+    el.balMemo.value = '';
+    el.balDate.value = todayISO();
+    updateBalancePreview();
+    toast('현재 잔액 ' + won(total()) + '으로 맞췄어요');
+  }
+
+  bindAmount(el.balInput, updateBalancePreview);
+  el.balClear.addEventListener('click', function () {
+    el.balInput.value = '';
+    updateBalancePreview();
+    el.balInput.focus();
+  });
+  el.balSubmit.addEventListener('click', submitBalance);
+  el.balDate.value = todayISO();
 
   $('quickMain').addEventListener('click', function () {
     addEntry(state.dailyGoal, todayISO(), '', mode);

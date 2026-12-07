@@ -12,7 +12,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2307090c'/%3E%3Cpath d='M18 26c0-7 6-11 14-11s14 4 14 11c0 3-1.4 5.6-3.8 7.4V45a4 4 0 0 1-4 4h-2v-4h-8v4h-2a4 4 0 0 1-4-4V33.4C19.4 31.6 18 29 18 26z' fill='%2310b981'/%3E%3Cpath d='M26 22h12' stroke='%2307090c' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='43' cy='26' r='2.6' fill='%2307090c'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -141,11 +141,12 @@
       </div>
     </section>
 
-    <!-- 빠른 입금 / 출금 -->
-    <section class="card actions" aria-label="빠른 입금">
-      <div class="seg" role="group" aria-label="입금 또는 출금">
+    <!-- 빠른 입금 / 출금 / 잔액 입력 -->
+    <section class="card actions" id="actionsCard" aria-label="빠른 입금과 잔액 입력">
+      <div class="seg seg-3" role="group" aria-label="저금 · 출금 · 잔액 입력">
         <button class="seg-btn is-on" data-type="in" aria-pressed="true">저금</button>
         <button class="seg-btn" data-type="out" aria-pressed="false">출금</button>
+        <button class="seg-btn" data-type="bal" aria-pressed="false">잔액 입력</button>
       </div>
 
       <div class="quick">
@@ -163,6 +164,36 @@
         </svg>
         직접 입력 <em>금액 · 날짜 · 메모</em>
       </button>
+
+      <!-- 현재 보유 잔액 입력 (차액 자동 기입) -->
+      <div class="bal-panel" id="balPanel" hidden>
+        <div class="bal-now">
+          <span>현재 기록 잔액</span>
+          <b id="balNow">0원</b>
+        </div>
+
+        <label class="field">
+          <span>현재 보유 잔액</span>
+          <div class="input-wrap">
+            <input id="balInput" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="현재 보유 잔액">
+            <span class="won">원</span>
+            <button class="clear-btn" id="balClear" aria-label="잔액 지우기" hidden>×</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>날짜</span>
+          <input id="balDate" type="date" class="date-input">
+        </label>
+
+        <label class="field">
+          <span>메모 <em>선택</em></span>
+          <input id="balMemo" type="text" maxlength="40" placeholder="비워두면 자동으로 기입" autocomplete="off">
+        </label>
+
+        <p class="bal-preview" id="balPreview" role="status" aria-live="polite">잔액을 입력하면 차액을 자동으로 계산해요</p>
+        <button class="submit-btn" id="balSubmit" disabled>잔액 반영</button>
+      </div>
     </section>
 
     <!-- 일일 챌린지 보드 (목표÷하루목표 칸) -->
@@ -372,6 +403,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="fx" id="fx" aria-hidden="true"></div>
 
-<script src="js/app.js?v=3"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>
