@@ -21,7 +21,7 @@
 | 월별 요약 | 월별 저금·출금·합계와 건수 |
 | 설정 | 목표 금액 / 하루 목표액 / 시작일 / 목표일, JSON 내보내기·불러오기, 초기화 |
 | 저장 | `localStorage` + `IndexedDB` 이중 저장, 다른 탭과 자동 동기화 |
-| PWA | `manifest.webmanifest` + 홈 화면 아이콘(192/512/maskable) + 인라인 SVG 파비콘 |
+| PWA | `manifest.webmanifest` + 앱 로고 아이콘(192/512/maskable/apple-touch 180) + 파비콘 32/192 |
 
 ## 구조
 
@@ -30,7 +30,7 @@ index.html            화면 (모든 UI)
 css/style.css         리퀴드 글래스 + 토스 다크 테마, 모바일 우선 반응형
 js/app.js             상태·계산·렌더링 (외부 라이브러리 없음)
 manifest.webmanifest  PWA 매니페스트
-icons/                앱 아이콘 (SVG + PNG 192/512/maskable/apple-touch)
+icons/                앱 로고 (3D 유리 돼지저금통 아이콘 — 1024/512/192/maskable/apple-touch/favicon, 헤더용 brand-120)
 work/                 검증 스크립트와 작업용 이미지 (배포에 영향 없음)
 ```
 
