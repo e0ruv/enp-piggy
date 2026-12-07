@@ -1,19 +1,37 @@
 {
-  "name": "enp piggy — 2000만원 저금통",
+  "name": "enp piggy — 1,500만원 저금통",
   "short_name": "enp piggy",
-  "description": "하루 10만원 · 목표 2,000만원 저금통. 200일 챌린지 스탬프 보드와 입출금 기록.",
+  "description": "하루 72,500원 · 목표 1,500만원 저금통. 207일 챌린지 스탬프 보드와 입출금 기록.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "browser"],
+  "display_override": [
+    "standalone",
+    "browser"
+  ],
   "orientation": "portrait",
   "background_color": "#07090c",
   "theme_color": "#07090c",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

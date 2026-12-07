@@ -4,7 +4,8 @@
 
   var KEY = 'enp-piggy.v1';
   var SKEY = 'enp-piggy.sync.v1';
-  var CELLS = 200;
+  var CELLS = 207;            /* state(목표÷하루목표)에 맞춰 자동 재계산 */
+  var CELLS_MIN = 20, CELLS_MAX = 1200;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var nf = new Intl.NumberFormat('ko-KR');
 
@@ -184,14 +185,20 @@
   /* ---------- state ---------- */
   function defaultState() {
     return {
-      goal: 20000000,
-      dailyGoal: 100000,
-      startDate: todayISO(),
-      targetDate: '2027-07-05',
+      goal: 15000000,
+      dailyGoal: 72500,
+      startDate: '2026-12-10',
+      targetDate: '2027-07-04',
       entries: [],
       del: {},
       savedAt: 0
     };
+  }
+
+  function cellCount() {
+    var n = Math.ceil((Number(state.goal) || 0) / (Number(state.dailyGoal) || 1));
+    if (!isFinite(n) || n < CELLS_MIN) n = CELLS_MIN;
+    return Math.min(Math.round(n), CELLS_MAX);
   }
 
   var state = defaultState();
@@ -305,6 +312,7 @@
 
   /* ---------- crypto key cache (this device) ---------- */
   var aesKey = null;      /* CryptoKey in memory */
+  var keySalt = null;     /* aesKey를 만든 salt — 키와 salt는 항상 짝으로 다닌다 */
   var pinInUse = null;    /* PIN used for the cached key — never rendered */
 
   function ensureKey() {
@@ -312,7 +320,8 @@
     return idb.get('aeskey').then(function (rec) {
       if (!rec || !rec.key) return null;
       aesKey = rec.key;
-      if (rec.salt && rec.salt !== sync.salt) { sync.salt = rec.salt; saveSync(); }
+      keySalt = rec.salt || keySalt;
+      if (keySalt && keySalt !== sync.salt) { sync.salt = keySalt; saveSync(); }
       if (rec.pin) pinInUse = String(rec.pin);
       return aesKey;
     });
@@ -320,7 +329,8 @@
 
   function rememberKey(key, salt, pin) {
     if (pin) pinInUse = String(pin);
-    return idb.set('aeskey', { key: key, salt: salt || sync.salt || '', pin: pinInUse || null, at: Date.now() }).then(function (ok) {
+    if (salt) { keySalt = salt; sync.salt = salt; saveSync(); }
+    return idb.set('aeskey', { key: key, salt: salt || keySalt || '', pin: pinInUse || null, at: Date.now() }).then(function (ok) {
       if (!ok && pinInUse) { sync.pinCache = pinInUse; saveSync(); }
       return ok;
     });
@@ -387,8 +397,11 @@
     var proto = location.protocol;
     if (proto !== 'http:' && proto !== 'https:') return Promise.resolve(null);
     return fetch('./' + REPO.path + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) return { absent: true };
       if (!r.ok) return null;
-      return r.json().then(function (j) { return (j && j.ct && j.salt) ? j : null; });
+      return r.json().then(function (j) {
+        return (j && j.ct && j.salt) ? { file: j } : { absent: true };
+      }).catch(function () { return { absent: true }; });
     }).catch(function () { return null; });
   }
 
@@ -402,24 +415,24 @@
 
   function fetchRemote(ms) {
     var limit = ms || 6500;
-    var first;
-    if (sync.token) {
-      first = withTimeout(ghGet(), limit).then(function (g) {
-        if (g && g.file) return { file: g.file, sha: g.sha || null };
-        return null;
-      }).catch(function () { return null; });
-    } else {
-      first = Promise.resolve(null);
-    }
-    return first.then(function (hit) {
-      if (hit) return hit;
-      return withTimeout(readStatic(), limit).then(function (a) {
-        if (a) return { file: a, sha: null };
+    /* 1) 저장소의 정적 파일(Pages) — 같은 저장소 트리라 가장 빠르고 확실하다 */
+    return withTimeout(readStatic(), limit).then(function (st) {
+      if (st && st.file) return { file: st.file, sha: null };
+      var absent = !!(st && st.absent);
+      /* 2) GitHub API — 토큰이 있고 원격 SHA를 아는 기기에서만(없는 파일 404 로그를 만들지 않음) */
+      var api = (sync.token && sync.sha)
+        ? withTimeout(ghGet(), limit).then(function (g) {
+            return (g && g.file) ? { file: g.file, sha: g.sha || null } : null;
+          }).catch(function () { return null; })
+        : Promise.resolve(null);
+      return api.then(function (hit) {
+        if (hit) return hit;
+        if (absent) return null;   /* 정적으로 확실히 없으면 raw까지 재조회하지 않는다 */
         return withTimeout(readRaw(), limit).then(function (b) {
           return b ? { file: b, sha: null } : null;
         });
       });
-    });
+    }).catch(function () { return null; });
   }
 
   /* ---------- snapshot / merge ---------- */
@@ -517,7 +530,11 @@
     var saved = Math.max(0, t);
     var pct = goal > 0 ? clamp((saved / goal) * 100, 0, 100) : 0;
     var remaining = Math.max(0, goal - t);
-    var cellValue = goal / CELLS;
+    var cells = cellCount();
+    var cellValue = Number(state.dailyGoal) > 0 ? Number(state.dailyGoal) : (cells > 0 ? goal / cells : 0);
+    var filled = cellValue > 0 ? saved / cellValue : 0;
+    if (goal > 0 && saved >= goal) filled = cells;
+    filled = Math.min(filled, cells);
     var today = todayISO();
     var todayNet = dayNet()[today] || 0;
 
@@ -545,7 +562,7 @@
 
     return {
       goal: goal, total: t, saved: saved, pct: pct, remaining: remaining,
-      cellValue: cellValue, filled: saved / cellValue,
+      cellValue: cellValue, filled: filled, cells: cells,
       todayNet: todayNet, elapsed: elapsed, pace: pace,
       planDays: planDays, planEnd: iso(planEnd),
       realEnd: realEnd, realNeeded: realNeeded,
@@ -584,6 +601,8 @@
     tenthLabel: $('tenthLabel'),
     board: $('board'),
     boardCount: $('boardCount'),
+    boardTitle: $('boardTitle'),
+    boardCells: $('boardCells'),
     milestones: $('milestones'),
     cellLabel: $('cellLabel'),
     monthlyList: $('monthlyList'),
@@ -602,6 +621,8 @@
   /* ---------- render ---------- */
   function render(opts) {
     opts = opts || {};
+    var nc = cellCount();
+    if (nc !== CELLS) { CELLS = nc; buildBoard(); }
     var m = metrics();
 
     // numbers
@@ -610,7 +631,7 @@
     el.goalSmall.textContent = won(state.goal);
     el.pctLine.textContent = (m.pct >= 100 ? 100 : m.pct.toFixed(m.pct < 10 ? 1 : 0)) + '%';
     el.jarBadge.textContent = Math.round(m.pct) + '%';
-    el.jarCaption.innerHTML = '하루 <b>' + compact(state.dailyGoal) + '원</b>씩 ' + Math.ceil(state.goal / state.dailyGoal) + '일';
+    el.jarCaption.innerHTML = '하루 <b>' + won(state.dailyGoal) + '</b>씩 ' + m.cells + '일';
 
     // today line
     var doneToday = m.todayNet >= state.dailyGoal;
@@ -662,14 +683,17 @@
     var tenth = Math.round(state.dailyGoal / 10);
     el.qmLabel.textContent = mode === 'in' ? '오늘 저금' : '오늘 출금';
     el.qmAmount.textContent = (mode === 'in' ? '+' : '−') + won(state.dailyGoal);
-    el.halfLabel.textContent = (mode === 'in' ? '+' : '−') + compact(half);
-    el.tenthLabel.textContent = (mode === 'in' ? '+' : '−') + compact(tenth);
+    el.halfLabel.textContent = (mode === 'in' ? '+' : '−') + fmt(half);
+    el.tenthLabel.textContent = (mode === 'in' ? '+' : '−') + fmt(tenth);
     el.quickMain.classList.toggle('out', mode === 'out');
 
     renderBoard(m);
     renderMilestones(m);
     renderHistory();
     renderMonthly();
+
+    if (el.boardTitle) el.boardTitle.textContent = m.cells + '일 챌린지';
+    if (el.boardCells) el.boardCells.textContent = m.cells;
 
     if (opts.pop) {
       var amt = document.querySelector('.amount');
@@ -700,8 +724,9 @@
   function buildBoard() {
     el.board.innerHTML = '';
     cellNodes = [];
+    var n = CELLS;
     var frag = document.createDocumentFragment();
-    for (var i = 0; i < CELLS; i++) {
+    for (var i = 0; i < n; i++) {
       var c = document.createElement('div');
       c.className = 'cell';
       c.dataset.i = String(i);
@@ -716,25 +741,27 @@
   }
 
   function updateCellTitles() {
-    var cv = state.goal / CELLS;
+    var cv = Number(state.dailyGoal) > 0 ? Number(state.dailyGoal) : state.goal / CELLS;
     cellNodes.forEach(function (c, i) {
       var amt = Math.round(cv * (i + 1));
       c.title = (i + 1) + '칸 · ' + won(amt);
       c.setAttribute('aria-label', (i + 1) + '칸, 누적 ' + won(amt));
     });
-    el.cellLabel.textContent = won(Math.round(cv));
+    if (el.cellLabel) el.cellLabel.textContent = won(Math.round(cv));
   }
 
   function renderBoard(m) {
     var full = Math.floor(m.filled);
     var frac = m.filled - full;
+    var marks = {};
+    [0.25, 0.5, 0.75, 1].forEach(function (r) { marks[Math.round(CELLS * r) - 1] = 1; });
     for (var i = 0; i < CELLS; i++) {
       var c = cellNodes[i];
       var on = i < full;
       var isTop = on && (i + 1) % CELLS === 0;
       c.classList.toggle('on', on && !isTop);
       c.classList.toggle('top', isTop);
-      c.classList.toggle('mark', (i + 1) % 50 === 0);
+      c.classList.toggle('mark', !!marks[i]);
       var partial = i === full && frac > 0.02;
       c.classList.toggle('part', partial);
       c.firstChild.style.height = partial ? (frac * 100).toFixed(1) + '%' : '0%';
@@ -1068,6 +1095,11 @@
     if (errTxt) errTxt.textContent = sync.lastError ? String(sync.lastError).slice(0, 90) : '';
     var pinBtn = $('ghPin');
     if (pinBtn) pinBtn.hidden = !!aesKey;
+    var offErr = $('offErr');
+    if (offErr) {
+      offErr.hidden = !(!sync.token && sync.lastError);
+      offErr.textContent = (!sync.token && sync.lastError) ? String(sync.lastError).slice(0, 120) : '';
+    }
   }
 
   function setSync(st, err) {
@@ -1103,8 +1135,9 @@
       var sk = snapKey(snap);
       if (!force && sk === sync.lastKey && sync.sha) return { ok: true, skipped: true };
       setSync('busy');
-      if (!sync.salt) { sync.salt = b64e(rndBytes(16)); saveSync(); }
-      return encryptWithKey(snap, key, sync.salt).then(function (file) {
+      var salt = keySalt || sync.salt || b64e(rndBytes(16));
+      if (sync.salt !== salt) { sync.salt = salt; saveSync(); }
+      return encryptWithKey(snap, key, salt).then(function (file) {
         var shaP = sync.sha ? Promise.resolve(sync.sha) : ghGet().then(function (g) { return g ? (g.sha || null) : null; });
         return shaP.then(function (sha) {
           return ghPut(file, sha).then(function (res) {
@@ -1147,6 +1180,7 @@
         return decryptWithKey(r.file, key).then(function (d) {
           if (!d) return false;
           aesKey = key;
+          keySalt = r.file.salt;
           pinInUse = String(pin);
           sync.salt = r.file.salt;
           if (r.sha) sync.sha = r.sha;
@@ -1172,8 +1206,9 @@
         return { ok: true, empty: true };
       }
       remoteCache = rem;
-      var chain = aesKey ? decryptWithKey(rem.file, aesKey) : Promise.resolve(null);
-      return chain.then(function (d) {
+      return ensureKey().then(function (cachedKey) {
+        return cachedKey ? decryptWithKey(rem.file, cachedKey) : Promise.resolve(null);
+      }).then(function (d) {
         if (d) return { key: aesKey, data: d, pin: pinInUse };
         var pin = pinInUse || sync.pinCache;
         if (!pin) return { data: null };
@@ -1183,8 +1218,9 @@
       }).then(function (res) {
         if (!res || !res.data) return { ok: true, locked: true };
         aesKey = res.key;
+        keySalt = rem.file.salt || keySalt;
         if (res.pin) pinInUse = String(res.pin);
-        sync.salt = rem.file.salt || sync.salt;
+        sync.salt = keySalt || sync.salt;
         if (rem.sha) sync.sha = rem.sha;
         saveSync();
         rememberKey(aesKey, sync.salt, pinInUse);
@@ -1286,18 +1322,22 @@
               refreshAll();
             }
             if (!key) {
+              if (!pin) { sync.token = ''; saveSync(); setSync('error', 'PIN이 필요해요'); return; }
               if (!sync.salt) { sync.salt = b64e(rndBytes(16)); }
               return deriveKey(pin, b64d(sync.salt), KDF_ITER).then(function (k) {
                 aesKey = k;
+                keySalt = sync.salt;
                 pinInUse = String(pin);
-                return rememberKey(k, sync.salt, pin);
+                return rememberKey(k, keySalt, pin);
               }).then(pushNow);
             }
             aesKey = key;
+            keySalt = (out.data && g.file.salt) || keySalt || sync.salt || null;
             if (pin) pinInUse = String(pin);
-            if (!sync.salt) sync.salt = b64e(rndBytes(16));
+            if (!keySalt) { keySalt = b64e(rndBytes(16)); }
+            sync.salt = keySalt;
             saveSync();
-            return rememberKey(key, sync.salt, pinInUse).then(pushNow);
+            return rememberKey(key, keySalt, pinInUse).then(pushNow);
           });
         });
       });
@@ -1351,7 +1391,7 @@
           return deriveKey(code, b64d(r.file.salt), Number(r.file.iter) || KDF_ITER).then(function (k) {
             return decryptWithKey(r.file, k).then(function (d) {
               if (!d) { pinMsg('PIN이 맞지 않아요'); toast('PIN이 맞지 않아요'); return false; }
-              aesKey = k; pinInUse = String(code);
+              aesKey = k; keySalt = r.file.salt; pinInUse = String(code);
               sync.salt = r.file.salt;
               if (r.sha) sync.sha = r.sha;
               saveSync();
@@ -1366,7 +1406,7 @@
         }
         if (!sync.salt) { sync.salt = b64e(rndBytes(16)); saveSync(); }
         return deriveKey(code, b64d(sync.salt), KDF_ITER).then(function (k) {
-          aesKey = k; pinInUse = String(code);
+          aesKey = k; keySalt = sync.salt; pinInUse = String(code);
           return rememberKey(k, sync.salt, code).then(function () { return pushRemote(true).then(function () { return true; }); });
         });
       }).then(function (ok) {
