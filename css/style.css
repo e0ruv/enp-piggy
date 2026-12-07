@@ -504,6 +504,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7);opacity:.6
 .data-btn.wide{grid-column:1/-1;width:100%;margin-top:9px}
 
 /* ===== PIN 시트 ===== */
+#pinSheet{z-index:70}   /* 설정 시트 위로 올라온다 */
 .pin-dots{display:flex;justify-content:center;gap:12px;margin:10px 0 6px}
 .pin-dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);transition:background .15s ease,transform .15s ease,border-color .15s ease}
 .pin-dots i.on{background:var(--em-l);border-color:var(--em-l);transform:scale(1.06);box-shadow:0 0 12px rgba(52,224,176,.5)}
