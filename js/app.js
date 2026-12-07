@@ -3,9 +3,16 @@
   'use strict';
 
   var KEY = 'enp-piggy.v1';
+  var SKEY = 'enp-piggy.sync.v1';
   var CELLS = 200;
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var nf = new Intl.NumberFormat('ko-KR');
+
+  /* ---------- GitHub 영구 저장 상수 ---------- */
+  var DEFAULT_PIN = '6160';
+  var REPO = { owner: 'e0ruv', name: 'enp-piggy', path: 'data/piggy.enc.json', branch: 'main' };
+  var KDF_ITER = 310000;
+  var PUSH_DELAY = 1400;
 
   /* ---------- date helpers ---------- */
   function iso(d) {
@@ -42,6 +49,20 @@
     if (!d) return '—';
     return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
   }
+  function shortStamp(isoStr) {
+    var t = Date.parse(isoStr);
+    if (!t) return '없음';
+    var d = new Date(t);
+    return (d.getMonth() + 1) + '.' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function timeAgo(ts) {
+    var sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (sec < 10) return '방금';
+    if (sec < 60) return sec + '초 전';
+    if (sec < 3600) return Math.floor(sec / 60) + '분 전';
+    if (sec < 86400) return Math.floor(sec / 3600) + '시간 전';
+    return Math.floor(sec / 86400) + '일 전';
+  }
 
   /* ---------- number helpers ---------- */
   function fmt(n) { return nf.format(Math.round(n)); }
@@ -60,6 +81,106 @@
   function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
 
+  /* ---------- IndexedDB (localStorage 이중 백업) ---------- */
+  var idb = (function () {
+    var dbPromise = null;
+    function open() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise(function (resolve) {
+        var req;
+        try { req = window.indexedDB.open('enp-piggy', 1); } catch (e) { resolve(null); return; }
+        req.onupgradeneeded = function () {
+          try {
+            var db = req.result;
+            if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+          } catch (e) { /* ignore */ }
+        };
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { resolve(null); };
+        req.onblocked = function () { resolve(null); };
+      });
+      return dbPromise;
+    }
+    function get(k) {
+      return open().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (resolve) {
+          try {
+            var tx = db.transaction('kv', 'readonly');
+            var r = tx.objectStore('kv').get(k);
+            r.onsuccess = function () { resolve(r.result === undefined ? null : r.result); };
+            r.onerror = function () { resolve(null); };
+          } catch (e) { resolve(null); }
+        });
+      }).catch(function () { return null; });
+    }
+    function set(k, v) {
+      return open().then(function (db) {
+        if (!db) return false;
+        return new Promise(function (resolve) {
+          try {
+            var tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').put(v, k);
+            tx.oncomplete = function () { resolve(true); };
+            tx.onerror = function () { resolve(false); };
+            tx.onabort = function () { resolve(false); };
+          } catch (e) { resolve(false); }
+        });
+      }).catch(function () { return false; });
+    }
+    return { get: get, set: set };
+  })();
+
+  /* ---------- crypto: PBKDF2 + AES-GCM ---------- */
+  var encU = new TextEncoder(), decU = new TextDecoder();
+  function subtle() { return (window.crypto && window.crypto.subtle) ? window.crypto.subtle : null; }
+  function b64e(buf) {
+    var u = (buf instanceof Uint8Array) ? buf : new Uint8Array(buf);
+    var s = '';
+    for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s);
+  }
+  function b64d(str) {
+    var t = atob(String(str || '').replace(/\s+/g, ''));
+    var u = new Uint8Array(t.length);
+    for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
+    return u;
+  }
+  function rndBytes(n) { var b = new Uint8Array(n); (window.crypto || {}).getRandomValues(b); return b; }
+
+  function deriveKey(pin, saltBytes, iter) {
+    var st = subtle();
+    if (!st) return Promise.reject(new Error('이 브라우저에서는 암호화를 쓸 수 없어요 (https 필요)'));
+    return st.importKey('raw', encU.encode(String(pin)), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+      return st.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations: iter || KDF_ITER, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+      );
+    });
+  }
+
+  function encryptWithKey(obj, key, saltB64) {
+    var st = subtle();
+    if (!st) return Promise.reject(new Error('이 브라우저에서는 암호화를 쓸 수 없어요 (https 필요)'));
+    var iv = rndBytes(12);
+    return st.encrypt({ name: 'AES-GCM', iv: iv }, key, encU.encode(JSON.stringify(obj))).then(function (ct) {
+      return {
+        v: 1, app: 'enp-piggy', kdf: 'PBKDF2-SHA256', iter: KDF_ITER,
+        salt: saltB64, iv: b64e(iv), ct: b64e(ct), updatedAt: new Date().toISOString()
+      };
+    });
+  }
+
+  function decryptWithKey(file, key) {
+    if (!file || Number(file.v) !== 1 || !file.ct || !file.salt || !file.iv || !key) return Promise.resolve(null);
+    var st = subtle();
+    if (!st) return Promise.resolve(null);
+    return st.decrypt({ name: 'AES-GCM', iv: b64d(file.iv) }, key, b64d(file.ct)).then(function (pt) {
+      var obj = JSON.parse(decU.decode(pt));
+      return (obj && typeof obj === 'object') ? obj : null;
+    }).catch(function () { return null; });
+  }
+
   /* ---------- state ---------- */
   function defaultState() {
     return {
@@ -67,49 +188,296 @@
       dailyGoal: 100000,
       startDate: todayISO(),
       targetDate: '2027-07-05',
-      entries: []
+      entries: [],
+      del: {},
+      savedAt: 0
     };
   }
 
-  var state = load();
-
-  function load() {
-    var base = defaultState();
-    try {
-      var raw = localStorage.getItem(KEY);
-      if (!raw) return base;
-      var p = JSON.parse(raw);
-      if (!p || typeof p !== 'object') return base;
-      var s = {
-        goal: Number(p.goal) > 0 ? Math.round(Number(p.goal)) : base.goal,
-        dailyGoal: Number(p.dailyGoal) > 0 ? Math.round(Number(p.dailyGoal)) : base.dailyGoal,
-        startDate: parseISO(p.startDate) ? p.startDate : base.startDate,
-        targetDate: parseISO(p.targetDate) ? p.targetDate : base.targetDate,
-        entries: []
-      };
-      if (Array.isArray(p.entries)) {
-        s.entries = p.entries.map(function (e) {
-          return {
-            id: String(e.id || uid()),
-            date: parseISO(e.date) ? e.date : base.startDate,
-            amount: Math.round(Number(e.amount) || 0),
-            memo: String(e.memo || '').slice(0, 60),
-            ts: Number(e.ts) || Date.now()
-          };
-        }).filter(function (e) { return e.amount !== 0; });
-      }
-      return s;
-    } catch (err) {
-      return base;
-    }
-  }
-
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (err) { /* storage full / private mode */ }
-  }
+  var state = defaultState();
+  var bootPending = true;
 
   function uid() {
     return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function normalizeEntry(e, fallbackDate) {
+    if (!e || typeof e !== 'object') return null;
+    return {
+      id: String(e.id || uid()),
+      date: parseISO(e.date) ? e.date : (fallbackDate || todayISO()),
+      amount: Math.round(Number(e.amount) || 0),
+      memo: String(e.memo || '').slice(0, 60),
+      ts: Number(e.ts) || Date.now()
+    };
+  }
+
+  function pruneDels(m) {
+    var keys = Object.keys(m || {});
+    if (keys.length <= 1500) return m || {};
+    keys.sort(function (a, b) { return (m[b] || 0) - (m[a] || 0); });
+    var out = {};
+    keys.slice(0, 1500).forEach(function (k) { out[k] = m[k]; });
+    return out;
+  }
+
+  function normalizeState(p) {
+    var base = defaultState();
+    if (!p || typeof p !== 'object') return base;
+    var s = {
+      goal: Number(p.goal) > 0 ? Math.round(Number(p.goal)) : base.goal,
+      dailyGoal: Number(p.dailyGoal) > 0 ? Math.round(Number(p.dailyGoal)) : base.dailyGoal,
+      startDate: parseISO(p.startDate) ? p.startDate : base.startDate,
+      targetDate: parseISO(p.targetDate) ? p.targetDate : base.targetDate,
+      entries: [],
+      del: {},
+      savedAt: Number(p.savedAt) || 0
+    };
+    if (Array.isArray(p.entries)) {
+      s.entries = p.entries.map(function (e) { return normalizeEntry(e, s.startDate); })
+        .filter(function (e) { return e && e.amount !== 0; });
+    }
+    if (p.del && typeof p.del === 'object') {
+      Object.keys(p.del).slice(0, 5000).forEach(function (id) {
+        var t = Number(p.del[id]) || 0;
+        if (t > 0) s.del[String(id)] = t;
+      });
+    }
+    return s;
+  }
+
+  function readLS() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (!p || typeof p !== 'object') return null;
+      return normalizeState(p);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function writeLS(s) {
+    try {
+      // 날짜는 ISO 문자열, 금액은 정수로만 저장한다 (직렬화 오류 방지)
+      localStorage.setItem(KEY, JSON.stringify(s));
+      return true;
+    } catch (err) {
+      return false; /* 저장 공간 부족 / 사생활 보호 모드 */
+    }
+  }
+
+  function save(opts) {
+    opts = opts || {};
+    state.savedAt = Date.now();
+    var plain;
+    try { plain = JSON.parse(JSON.stringify(state)); } catch (e) { plain = null; }
+    var lsOk = writeLS(state);
+    if (plain) idb.set(KEY, plain);   /* IndexedDB 이중 백업 */
+    if (!opts.silent) markDirty();
+    if (!lsOk && !opts.quiet) { /* localStorage를 못 쓰면 IndexedDB만으로 유지 */ }
+  }
+
+  /* ---------- sync config ---------- */
+  function defaultSync() {
+    return { token: '', salt: '', sha: '', lastSyncAt: 0, remoteUpdatedAt: '', lastKey: '', lastError: null, pinCache: '' };
+  }
+
+  function loadSync() {
+    var s = defaultSync();
+    try {
+      var raw = localStorage.getItem(SKEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          Object.keys(s).forEach(function (k) { if (p[k] !== undefined) s[k] = p[k]; });
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return s;
+  }
+
+  var sync = loadSync();
+  function saveSync() {
+    try { localStorage.setItem(SKEY, JSON.stringify(sync)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- crypto key cache (this device) ---------- */
+  var aesKey = null;      /* CryptoKey in memory */
+  var pinInUse = null;    /* PIN used for the cached key — never rendered */
+
+  function ensureKey() {
+    if (aesKey) return Promise.resolve(aesKey);
+    return idb.get('aeskey').then(function (rec) {
+      if (!rec || !rec.key) return null;
+      aesKey = rec.key;
+      if (rec.salt && rec.salt !== sync.salt) { sync.salt = rec.salt; saveSync(); }
+      if (rec.pin) pinInUse = String(rec.pin);
+      return aesKey;
+    });
+  }
+
+  function rememberKey(key, salt, pin) {
+    if (pin) pinInUse = String(pin);
+    return idb.set('aeskey', { key: key, salt: salt || sync.salt || '', pin: pinInUse || null, at: Date.now() }).then(function (ok) {
+      if (!ok && pinInUse) { sync.pinCache = pinInUse; saveSync(); }
+      return ok;
+    });
+  }
+
+  /* ---------- GitHub API ---------- */
+  function ghHeaders() {
+    var h = { 'Accept': 'application/vnd.github+json' };
+    if (sync.token) h['Authorization'] = 'Bearer ' + sync.token;
+    return h;
+  }
+  function ghUrl() { return 'https://api.github.com/repos/' + REPO.owner + '/' + REPO.name + '/contents/' + REPO.path; }
+
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(null); }, ms); })]);
+  }
+
+  function ghRepoOk() {
+    return fetch('https://api.github.com/repos/' + REPO.owner + '/' + REPO.name, { headers: ghHeaders(), cache: 'no-store' })
+      .then(function (r) { return !!r.ok; })
+      .catch(function () { return false; });
+  }
+
+  function ghGet() {
+    return fetch(ghUrl() + '?ref=' + REPO.branch + '&t=' + Date.now(), { headers: ghHeaders(), cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 404) return { file: null, sha: null };
+        if (!r.ok) throw new Error('GitHub ' + r.status + (r.status === 401 || r.status === 403 ? ' · 토큰 권한을 확인해 주세요' : ''));
+        return r.json().then(function (j) {
+          var file = null;
+          try { file = JSON.parse(decU.decode(b64d(j.content))); } catch (e) { file = null; }
+          return { file: file, sha: j.sha };
+        });
+      });
+  }
+
+  function ghPut(file, sha) {
+    var body = {
+      message: 'piggy sync · ' + new Date().toISOString(),
+      content: b64e(encU.encode(JSON.stringify(file, null, 2))),
+      branch: REPO.branch
+    };
+    if (sha) body.sha = sha;
+    return fetch(ghUrl(), {
+      method: 'PUT',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders()),
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (r.status === 409 || r.status === 422) return { conflict: true, status: r.status };
+      if (!r.ok) {
+        return r.text().then(function (t) {
+          var m = '';
+          try { m = JSON.parse(t).message || ''; } catch (e) { m = ''; }
+          throw new Error('GitHub ' + r.status + (m ? ' · ' + m : ''));
+        });
+      }
+      return r.json().then(function (j) {
+        return { ok: true, sha: (j.content && j.content.sha) || null };
+      });
+    });
+  }
+
+  function readStatic() {
+    var proto = location.protocol;
+    if (proto !== 'http:' && proto !== 'https:') return Promise.resolve(null);
+    return fetch('./' + REPO.path + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) return null;
+      return r.json().then(function (j) { return (j && j.ct && j.salt) ? j : null; });
+    }).catch(function () { return null; });
+  }
+
+  function readRaw() {
+    return fetch('https://raw.githubusercontent.com/' + REPO.owner + '/' + REPO.name + '/' + REPO.branch + '/' + REPO.path + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) return null;
+        return r.json().then(function (j) { return (j && j.ct && j.salt) ? j : null; });
+      }).catch(function () { return null; });
+  }
+
+  function fetchRemote(ms) {
+    var limit = ms || 6500;
+    var first;
+    if (sync.token) {
+      first = withTimeout(ghGet(), limit).then(function (g) {
+        if (g && g.file) return { file: g.file, sha: g.sha || null };
+        return null;
+      }).catch(function () { return null; });
+    } else {
+      first = Promise.resolve(null);
+    }
+    return first.then(function (hit) {
+      if (hit) return hit;
+      return withTimeout(readStatic(), limit).then(function (a) {
+        if (a) return { file: a, sha: null };
+        return withTimeout(readRaw(), limit).then(function (b) {
+          return b ? { file: b, sha: null } : null;
+        });
+      });
+    });
+  }
+
+  /* ---------- snapshot / merge ---------- */
+  function snapshot() {
+    return {
+      v: 1,
+      goal: state.goal,
+      dailyGoal: state.dailyGoal,
+      startDate: state.startDate,
+      targetDate: state.targetDate,
+      entries: state.entries,
+      del: state.del || {},
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function canonical(o) {
+    var es = (o.entries || []).slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; })
+      .map(function (e) { return [e.id, e.date, e.amount, e.memo, e.ts]; });
+    var dl = Object.keys(o.del || {}).sort().map(function (k) { return [k, o.del[k]]; });
+    return JSON.stringify([o.goal, o.dailyGoal, o.startDate, o.targetDate, es, dl]);
+  }
+
+  function snapKey(o) { return canonical(o); }
+
+  function normalizeRemoteSnapshot(p) {
+    var s = normalizeState(p);
+    var entries = s.entries.filter(function (e) {
+      var t = s.del[e.id];
+      return !(t && t >= (e.ts || 0));
+    });
+    return { goal: s.goal, dailyGoal: s.dailyGoal, startDate: s.startDate, targetDate: s.targetDate, entries: entries, del: s.del };
+  }
+
+  function mergeRemote(remote) {
+    var r = normalizeState(remote);
+    var localSaved = state.savedAt || 0;
+    var remoteSaved = Date.parse(remote.updatedAt || '') || 0;
+    var map = {}, i, e;
+    for (i = 0; i < state.entries.length; i++) { e = state.entries[i]; map[e.id] = e; }
+    for (i = 0; i < r.entries.length; i++) { e = r.entries[i]; if (!map[e.id]) map[e.id] = e; }
+    var dels = {};
+    [state.del || {}, r.del || {}].forEach(function (m) {
+      Object.keys(m).forEach(function (id) { dels[id] = Math.max(dels[id] || 0, Number(m[id]) || 0); });
+    });
+    state.del = pruneDels(dels);
+    state.entries = Object.keys(map).map(function (k) { return map[k]; }).filter(function (x) {
+      var t = state.del[x.id];
+      return !(t && t >= (x.ts || 0));
+    });
+    if (remoteSaved > localSaved) {
+      state.goal = r.goal;
+      state.dailyGoal = r.dailyGoal;
+      state.startDate = r.startDate;
+      state.targetDate = r.targetDate;
+      state.savedAt = remoteSaved;
+    }
+    return { added: r.entries.length, remoteSaved: remoteSaved };
   }
 
   /* ---------- derived ---------- */
@@ -478,6 +846,7 @@
 
   /* ---------- entry actions ---------- */
   function addEntry(rawAmount, dateISO, memo, type) {
+    if (bootPending) { toast('기록을 불러오는 중이에요'); return false; }
     var amount = Math.abs(Math.round(Number(rawAmount) || 0));
     if (!amount) return false;
     if (!parseISO(dateISO)) dateISO = todayISO();
@@ -522,9 +891,11 @@
     if (idx < 0) return;
     var removed = state.entries[idx];
     state.entries.splice(idx, 1);
+    state.del[id] = Date.now();          /* 삭제도 다른 기기에 반영되도록 표시 */
     save();
     render();
     toast('기록을 삭제했어요', { label: '되돌리기', fn: function () {
+      delete state.del[removed.id];
       state.entries.push(removed);
       save();
       render();
@@ -598,6 +969,443 @@
     sheet.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('locked');
     if (openSheetId === id) openSheetId = null;
+    if (!document.querySelector('.sheet-backdrop.open')) document.body.classList.remove('locked');
+    if (id === 'pinSheet' && pinWaiter) {
+      var w = pinWaiter;
+      pinWaiter = null;
+      w(null);
+    }
+  }
+
+  /* ---------- PIN pad ---------- */
+  var pinBuf = '';
+  var pinWaiter = null;
+
+  function paintPinDots() {
+    var dots = $('pinDots');
+    if (!dots) return;
+    var html = '';
+    for (var i = 0; i < 4; i++) html += '<i class="' + (i < pinBuf.length ? 'on' : '') + '"></i>';
+    dots.innerHTML = html;
+  }
+
+  function pinMsg(text) {
+    var n = $('pinMsg');
+    if (!n) return;
+    n.textContent = text || '';
+    n.classList.toggle('err', !!text);
+  }
+
+  function buildPad() {
+    var pad = $('pinPad');
+    if (!pad) return;
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+    pad.innerHTML = keys.map(function (k) {
+      if (k === '') return '<span></span>';
+      if (k === 'del') return '<button type="button" data-pin="del" aria-label="지우기">⌫</button>';
+      return '<button type="button" data-pin="' + k + '">' + k + '</button>';
+    }).join('');
+  }
+
+  function askPin(opts) {
+    opts = opts || {};
+    if (pinWaiter) { var prev = pinWaiter; pinWaiter = null; prev(null); }
+    $('pinTitle').textContent = opts.title || 'PIN 입력';
+    $('pinSub').textContent = opts.sub || 'PIN 4자리를 입력해 주세요.';
+    pinBuf = '';
+    paintPinDots();
+    pinMsg('');
+    openSheet('pinSheet');
+    return new Promise(function (resolve) { pinWaiter = resolve; });
+  }
+
+  function finishPin(value) {
+    var w = pinWaiter;
+    pinWaiter = null;
+    closeSheet('pinSheet');
+    if (w) w(value);
+  }
+
+  /* ---------- sync status / UI ---------- */
+  var syncState = 'local';   /* local | ready | busy | ok | error | locked */
+  var suppress = false, pushTimer = null, retryCount = 0;
+  var remoteCache = null;
+  var pullInFlight = null;
+  var bootPinAsked = false;
+
+  function syncBadgeInfo() {
+    if (!sync.token) return { txt: '로컬만 저장 중', cls: 'off' };
+    if (syncState === 'busy') return { txt: '동기화 중…', cls: 'busy' };
+    if (sync.lastError) return { txt: '동기화 오류', cls: 'err' };
+    if (syncState === 'locked') return { txt: 'PIN 입력 필요', cls: 'warn' };
+    if (!sync.lastSyncAt) return { txt: '연결됨 · 첫 저장 전', cls: 'on' };
+    return { txt: 'GitHub 동기화됨', cls: 'on' };
+  }
+
+  function updateSyncUI() {
+    var info = syncBadgeInfo();
+    var badge = $('syncBadge');
+    if (badge) { badge.textContent = info.txt; badge.className = 'sync-badge ' + info.cls; }
+    var dot = $('syncDot');
+    if (dot) dot.className = 'sync-dot ' + (!sync.token ? 'off' : (sync.lastError ? 'err' : 'on'));
+    var on = !!sync.token;
+    var offBox = $('syncOffBox'), onBox = $('syncOnBox');
+    if (offBox) offBox.hidden = on;
+    if (onBox) onBox.hidden = !on;
+    var desc = $('syncDesc');
+    if (desc) {
+      desc.innerHTML = on
+        ? '바뀐 기록을 PIN으로 암호화해 <b>e0ruv/enp-piggy</b>에 자동으로 올려요. 다른 기기에서 같은 PIN을 넣으면 똑같이 열려요.'
+        : '기록은 이 기기에 먼저 저장돼요. GitHub 토큰을 넣으면 암호화해서 저장소에 올려 두고, 다른 기기·브라우저에서도 같은 저금통을 열 수 있어요.';
+    }
+    var last = $('syncLast');
+    if (last) last.textContent = sync.lastSyncAt ? timeAgo(sync.lastSyncAt) : '아직 없음';
+    var rem = $('syncRemote');
+    if (rem) rem.textContent = sync.remoteUpdatedAt ? shortStamp(sync.remoteUpdatedAt) : '없음';
+    var errRow = $('syncErrRow');
+    if (errRow) errRow.hidden = !sync.lastError;
+    var errTxt = $('syncErr');
+    if (errTxt) errTxt.textContent = sync.lastError ? String(sync.lastError).slice(0, 90) : '';
+    var pinBtn = $('ghPin');
+    if (pinBtn) pinBtn.hidden = !!aesKey;
+  }
+
+  function setSync(st, err) {
+    syncState = st;
+    if (err !== undefined) { sync.lastError = err || null; saveSync(); }
+    updateSyncUI();
+  }
+
+  function refreshAll() {
+    updateCellTitles();
+    lastFilled = -1;
+    lastTotal = null;
+    render();
+  }
+
+  function persistLocal() { save({ silent: true }); }
+
+  /* ---------- push / pull ---------- */
+  function markDirty() {
+    if (suppress) return;
+    updateSyncUI();
+    if (!sync.token) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { pushRemote(false); }, PUSH_DELAY);
+  }
+
+  function pushRemote(force) {
+    if (!sync.token) return Promise.resolve({ ok: false, error: '동기화가 꺼져 있어요' });
+    if (!subtle()) { setSync('error', '이 브라우저에서는 암호화를 쓸 수 없어요'); return Promise.resolve({ ok: false, error: '암호화를 쓸 수 없어요' }); }
+    return ensureKey().then(function (key) {
+      if (!key) { setSync('locked'); return { ok: false, error: 'PIN을 한 번 입력해 주세요' }; }
+      var snap = snapshot();
+      var sk = snapKey(snap);
+      if (!force && sk === sync.lastKey && sync.sha) return { ok: true, skipped: true };
+      setSync('busy');
+      if (!sync.salt) { sync.salt = b64e(rndBytes(16)); saveSync(); }
+      return encryptWithKey(snap, key, sync.salt).then(function (file) {
+        var shaP = sync.sha ? Promise.resolve(sync.sha) : ghGet().then(function (g) { return g ? (g.sha || null) : null; });
+        return shaP.then(function (sha) {
+          return ghPut(file, sha).then(function (res) {
+            if (res && res.conflict) {
+              return ghGet().then(function (g2) { return ghPut(file, (g2 && g2.sha) || null); });
+            }
+            return res;
+          });
+        }).then(function (res) {
+          if (res && res.conflict) throw new Error('원격에 더 새로운 파일이 있어요');
+          sync.sha = (res && res.sha) || sync.sha;
+          sync.lastSyncAt = Date.now();
+          sync.remoteUpdatedAt = file.updatedAt;
+          sync.lastKey = sk;
+          sync.lastError = null;
+          retryCount = 0;
+          saveSync();
+          setSync('ok');
+          return { ok: true, file: file };
+        });
+      });
+    }).catch(function (e) {
+      var m = String((e && e.message) || e);
+      sync.lastError = m; saveSync(); setSync('error', m);
+      if (retryCount < 2) {
+        retryCount++;
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(function () { pushRemote(false); }, 6000);
+      }
+      return { ok: false, error: m };
+    });
+  }
+
+  function tryPinUnlock(pin) {
+    var run = remoteCache ? Promise.resolve(remoteCache) : fetchRemote(6500);
+    return run.then(function (r) {
+      if (!r || !r.file) return false;
+      remoteCache = r;
+      return deriveKey(pin, b64d(r.file.salt), Number(r.file.iter) || KDF_ITER).then(function (key) {
+        return decryptWithKey(r.file, key).then(function (d) {
+          if (!d) return false;
+          aesKey = key;
+          pinInUse = String(pin);
+          sync.salt = r.file.salt;
+          if (r.sha) sync.sha = r.sha;
+          saveSync();
+          rememberKey(key, sync.salt, pinInUse);
+          mergeRemote(d);
+          sync.lastKey = snapKey(normalizeRemoteSnapshot(d));
+          persistLocal();
+          refreshAll();
+          if (snapKey(snapshot()) !== sync.lastKey) markDirty();
+          updateSyncUI();
+          return true;
+        });
+      });
+    }).catch(function () { return false; });
+  }
+
+  function pullAndMerge() {
+    if (pullInFlight) return pullInFlight;
+    pullInFlight = fetchRemote(6500).then(function (rem) {
+      if (!rem || !rem.file) {
+        if (rem === null && sync.token && sync.lastError) { /* keep existing error */ }
+        return { ok: true, empty: true };
+      }
+      remoteCache = rem;
+      var chain = aesKey ? decryptWithKey(rem.file, aesKey) : Promise.resolve(null);
+      return chain.then(function (d) {
+        if (d) return { key: aesKey, data: d, pin: pinInUse };
+        var pin = pinInUse || sync.pinCache;
+        if (!pin) return { data: null };
+        return deriveKey(pin, b64d(rem.file.salt), Number(rem.file.iter) || KDF_ITER).then(function (k) {
+          return decryptWithKey(rem.file, k).then(function (dd) { return { key: k, data: dd, pin: pin }; });
+        });
+      }).then(function (res) {
+        if (!res || !res.data) return { ok: true, locked: true };
+        aesKey = res.key;
+        if (res.pin) pinInUse = String(res.pin);
+        sync.salt = rem.file.salt || sync.salt;
+        if (rem.sha) sync.sha = rem.sha;
+        saveSync();
+        rememberKey(aesKey, sync.salt, pinInUse);
+        mergeRemote(res.data);
+        sync.lastKey = snapKey(normalizeRemoteSnapshot(res.data));
+        persistLocal();
+        refreshAll();
+        return { ok: true, adopted: true, changed: snapKey(snapshot()) !== sync.lastKey };
+      });
+    }).catch(function () { return { ok: false }; }).then(function (r) {
+      pullInFlight = null;
+      return r;
+    });
+    return pullInFlight;
+  }
+
+  function showBootPin() {
+    if (bootPinAsked || aesKey) return;
+    bootPinAsked = true;
+    askPin({
+      title: 'PIN 입력',
+      sub: '다른 기기에서 저장한 저금통이 있어요. PIN 4자리를 입력하면 그대로 불러와요. (기본 6160)'
+    }).then(function (code) {
+      if (!code) {
+        toast('나중에 설정에서 PIN을 입력하면 불러올 수 있어요');
+        return;
+      }
+      pinMsg('확인 중…');
+      tryPinUnlock(code).then(function (ok) {
+        if (ok) { setSync('ok'); toast('다른 기기 기록을 불러왔어요'); }
+        else {
+          pinMsg('PIN이 맞지 않아요');
+          toast('PIN이 맞지 않아요');
+        }
+      });
+    });
+  }
+
+  /* ---------- connect / disconnect ---------- */
+  var PAT_RE = /^(github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{20,})$/;
+
+  function connectSync(tok) {
+    setSync('busy');
+    sync.token = tok;
+    sync.lastError = null;
+    saveSync();
+    updateSyncUI();
+    return ghRepoOk().then(function (ok) {
+      if (!ok) {
+        sync.token = ''; saveSync(); setSync('error', '저장소에 접근하지 못했어요 (토큰 권한 확인)');
+        toast('저장소에 접근하지 못했어요. Contents: Read and write 권한을 확인해 주세요.');
+        return;
+      }
+      return ensureKey().then(function (key) {
+        if (key) return { key: key, pin: pinInUse };
+        return askPin({
+          title: 'PIN 정하기',
+          sub: '기록을 암호화할 4자리 PIN이에요. enp wallet처럼 6160을 그대로 써도 돼요.'
+        }).then(function (pin) {
+          return pin ? { key: null, pin: String(pin) } : null;
+        });
+      }).then(function (res) {
+        if (!res) {
+          sync.token = ''; saveSync(); setSync('local');
+          toast('연결을 취소했어요');
+          return;
+        }
+        return ghGet().then(function (g) {
+          var readFile = g && g.file && g.file.ct
+            ? (res.key
+                ? decryptWithKey(g.file, res.key).then(function (d) { return d ? { key: res.key, data: d } : null; })
+                : Promise.resolve(null))
+            : Promise.resolve(null);
+          return readFile.then(function (hit) {
+            if (hit) return hit;
+            if (!g || !g.file || !g.file.ct) return { key: res.key, data: null };
+            var pin = res.pin || pinInUse || sync.pinCache;
+            if (!pin) return { locked: true };
+            return deriveKey(pin, b64d(g.file.salt), Number(g.file.iter) || KDF_ITER).then(function (k) {
+              return decryptWithKey(g.file, k).then(function (d) {
+                return d ? { key: k, data: d, pin: pin } : { wrong: true };
+              });
+            });
+          }).then(function (out) {
+            if (out.locked || out.wrong) {
+              sync.token = ''; saveSync();
+              setSync('error', out.wrong ? 'PIN이 맞지 않아요' : 'PIN을 한 번 입력한 뒤 다시 시도해 주세요');
+              toast(out.wrong ? '원격 데이터를 이 PIN으로 열 수 없어요. 폰에서 쓰는 PIN을 입력해 주세요.' : '이미 다른 PIN으로 잠긴 파일이 있어요');
+              return;
+            }
+            var key = out.key || res.key || aesKey;
+            var pin = out.pin || res.pin || pinInUse;
+            if (out.data) {
+              sync.salt = g.file.salt;
+              if (g.sha) sync.sha = g.sha;
+              mergeRemote(out.data);
+              sync.lastKey = snapKey(normalizeRemoteSnapshot(out.data));
+              persistLocal();
+              refreshAll();
+            }
+            if (!key) {
+              if (!sync.salt) { sync.salt = b64e(rndBytes(16)); }
+              return deriveKey(pin, b64d(sync.salt), KDF_ITER).then(function (k) {
+                aesKey = k;
+                pinInUse = String(pin);
+                return rememberKey(k, sync.salt, pin);
+              }).then(pushNow);
+            }
+            aesKey = key;
+            if (pin) pinInUse = String(pin);
+            if (!sync.salt) sync.salt = b64e(rndBytes(16));
+            saveSync();
+            return rememberKey(key, sync.salt, pinInUse).then(pushNow);
+          });
+        });
+      });
+    }).catch(function (e) {
+      var m = String((e && e.message) || e);
+      setSync('error', m);
+      toast('연결하지 못했어요: ' + m);
+    });
+
+    function pushNow() {
+      return pushRemote(true).then(function (r) {
+        setSync(r.ok ? 'ok' : 'error', r.ok ? null : r.error);
+        toast(r.ok ? 'GitHub에 연결했어요 · 다른 기기에서도 열려요' : '연결했지만 첫 저장에 실패했어요');
+        return r;
+      });
+    }
+  }
+
+  function disconnectSync() {
+    if (!window.confirm('이 기기에서 GitHub 동기화를 끊을까요? 이미 올린 암호화 파일은 그대로 남아 있어요.')) return;
+    clearTimeout(pushTimer);
+    sync.token = '';
+    sync.sha = '';
+    sync.lastSyncAt = 0;
+    sync.remoteUpdatedAt = '';
+    sync.lastKey = '';
+    sync.lastError = null;
+    saveSync();
+    setSync('local', null);
+    toast('동기화를 끊었어요 · 이 기기에는 계속 저장돼요');
+  }
+
+  function pullThenPush() {
+    if (!sync.token) { toast('먼저 GitHub 토큰을 연결해 주세요'); return Promise.resolve(); }
+    setSync('busy');
+    return pullAndMerge().then(function (r) {
+      if (r && r.locked) { toast('PIN을 입력하면 원격 기록을 열 수 있어요'); showBootPin(); return; }
+      return pushRemote(true).then(function (p) {
+        toast(p.ok ? '모든 기기에 반영했어요' : '동기화에 실패했어요: ' + (p.error || ''));
+      });
+    });
+  }
+
+  function askDevicePin() {
+    askPin({ title: 'PIN 입력', sub: '이 기기에서 자동으로 동기화하려면 PIN을 한 번 입력해 주세요.' }).then(function (code) {
+      if (!code) return;
+      pinMsg('확인 중…');
+      var run = remoteCache ? Promise.resolve(remoteCache) : fetchRemote(5000);
+      run.then(function (r) {
+        if (r && r.file) {
+          return deriveKey(code, b64d(r.file.salt), Number(r.file.iter) || KDF_ITER).then(function (k) {
+            return decryptWithKey(r.file, k).then(function (d) {
+              if (!d) { pinMsg('PIN이 맞지 않아요'); toast('PIN이 맞지 않아요'); return false; }
+              aesKey = k; pinInUse = String(code);
+              sync.salt = r.file.salt;
+              if (r.sha) sync.sha = r.sha;
+              saveSync();
+              return rememberKey(k, sync.salt, code).then(function () {
+                mergeRemote(d);
+                sync.lastKey = snapKey(normalizeRemoteSnapshot(d));
+                persistLocal(); refreshAll();
+                return pushRemote(true).then(function () { return true; });
+              });
+            });
+          });
+        }
+        if (!sync.salt) { sync.salt = b64e(rndBytes(16)); saveSync(); }
+        return deriveKey(code, b64d(sync.salt), KDF_ITER).then(function (k) {
+          aesKey = k; pinInUse = String(code);
+          return rememberKey(k, sync.salt, code).then(function () { return pushRemote(true).then(function () { return true; }); });
+        });
+      }).then(function (ok) {
+        updateSyncUI();
+        if (ok === false) return;
+        toast('PIN을 기억했어요 · 이제 자동으로 동기화돼요');
+      }).catch(function () { toast('PIN을 저장하지 못했어요'); });
+    });
+  }
+
+  /* ---------- boot data (localStorage + IndexedDB) ---------- */
+  function bootStore() {
+    var ls = readLS();
+    var fromLS = !!ls;
+    if (ls) state = ls;
+    return idb.get(KEY).then(function (rec) {
+      if (!rec || typeof rec !== 'object') return;
+      var s = normalizeState(rec);
+      var lsAt = fromLS ? (state.savedAt || 0) : -1;
+      var idbAt = s.savedAt || 0;
+      if (!fromLS || idbAt > lsAt + 800 || (state.entries.length === 0 && s.entries.length > 0)) {
+        state = s;
+      }
+      if (!fromLS && s.entries.length) toast('기기에 저장된 기록을 되살렸어요');
+    });
+  }
+
+  function bootSync() {
+    return pullAndMerge().then(function (r) {
+      if (r && r.locked) {
+        if (!aesKey) { showBootPin(); }
+        setSync('locked');
+        return;
+      }
+      setSync(sync.token ? (sync.lastError ? 'error' : 'ok') : 'local');
+      if (sync.token && aesKey && r && r.changed) markDirty();
+    }).catch(function () {
+      setSync(sync.token ? 'error' : 'local');
+    });
   }
 
   /* ---------- entry sheet wiring ---------- */
@@ -715,6 +1523,7 @@
     $('setStart').value = state.startDate;
     $('setTarget').value = state.targetDate;
     updatePaceHint();
+    updateSyncUI();
     openSheet('settingsSheet');
   }
 
@@ -808,20 +1617,19 @@
         if (!p || !Array.isArray(p.entries)) throw new Error('entries');
         var ok = window.confirm('현재 기록을 불러온 파일로 바꿀까요? (' + p.entries.length + '건)');
         if (!ok) return;
-        state = load();
+        var now = Date.now();
+        var next = p.entries.map(function (e) { return normalizeEntry(e, todayISO()); })
+          .filter(function (e) { return e && e.amount !== 0; });
+        var keep = {};
+        next.forEach(function (e) { keep[e.id] = 1; });
+        var dels = state.del || {};
+        state.entries.forEach(function (e) { if (!keep[e.id]) dels[e.id] = now; });
+        state.del = pruneDels(dels);
         state.goal = Number(p.goal) > 0 ? Math.round(p.goal) : state.goal;
         state.dailyGoal = Number(p.dailyGoal) > 0 ? Math.round(p.dailyGoal) : state.dailyGoal;
         state.startDate = parseISO(p.startDate) ? p.startDate : state.startDate;
         state.targetDate = parseISO(p.targetDate) ? p.targetDate : state.targetDate;
-        state.entries = p.entries.map(function (e) {
-          return {
-            id: String(e.id || uid()),
-            date: parseISO(e.date) ? e.date : todayISO(),
-            amount: Math.round(Number(e.amount) || 0),
-            memo: String(e.memo || '').slice(0, 60),
-            ts: Number(e.ts) || Date.now()
-          };
-        }).filter(function (e) { return e.amount !== 0; });
+        state.entries = next;
         save();
         updateCellTitles();
         lastFilled = -1;
@@ -841,7 +1649,12 @@
   $('resetBtn').addEventListener('click', function () {
     if (!window.confirm('모든 기록과 설정을 지울까요? 되돌릴 수 없어요.')) return;
     var keepStart = state.startDate;
+    var now = Date.now();
+    var dels = state.del || {};
+    state.entries.forEach(function (e) { dels[e.id] = now; });
+    var del = pruneDels(dels);
     state = defaultState();
+    state.del = del;
     state.startDate = parseISO(keepStart) ? keepStart : todayISO();
     save();
     updateCellTitles();
@@ -851,6 +1664,39 @@
     closeSheet('settingsSheet');
     toast('초기화했어요');
   });
+
+  /* ---------- sync wiring ---------- */
+  (function wireSync() {
+    var btn = $('ghConnect');
+    if (btn) btn.addEventListener('click', function () {
+      var tok = ($('ghToken').value || '').trim();
+      if (!PAT_RE.test(tok)) { toast('GitHub 토큰 형식이 아니에요 (github_pat_…)'); return; }
+      connectSync(tok);
+    });
+    var now = $('ghNow');
+    if (now) now.addEventListener('click', function () { pullThenPush(); });
+    var off = $('ghOff');
+    if (off) off.addEventListener('click', disconnectSync);
+    var pinBtn = $('ghPin');
+    if (pinBtn) pinBtn.addEventListener('click', askDevicePin);
+
+    var pad = $('pinPad');
+    if (pad) pad.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-pin]');
+      if (!b) return;
+      var v = b.dataset.pin;
+      if (v === 'del') { pinBuf = pinBuf.slice(0, -1); paintPinDots(); pinMsg(''); return; }
+      if (pinBuf.length >= 4) return;
+      pinBuf += v;
+      paintPinDots();
+      pinMsg('');
+      if (pinBuf.length === 4) {
+        var code = pinBuf;
+        pinBuf = '';
+        setTimeout(function () { paintPinDots(); finishPin(code); }, 110);
+      }
+    });
+  })();
 
   /* ---------- sheet close ---------- */
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
@@ -865,26 +1711,63 @@
     if (ev.key === 'Escape' && openSheetId) closeSheet(openSheetId);
   });
 
-  /* ---------- storage sync ---------- */
+  /* ---------- storage sync (other tabs) ---------- */
   window.addEventListener('storage', function (ev) {
-    if (ev.key !== KEY) return;
-    state = load();
-    updateCellTitles();
-    lastFilled = -1;
-    lastTotal = null;
-    render();
+    if (ev.key === KEY) {
+      var s = readLS();
+      if (!s) return;
+      state = s;
+      refreshAll();
+    } else if (ev.key === SKEY) {
+      sync = loadSync();
+      updateSyncUI();
+    }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !sync.token || !aesKey) return;
+    if (Date.now() - (sync.lastSyncAt || 0) < 60000) return;
+    pullAndMerge();
   });
 
   /* ---------- boot ---------- */
   buildBoard();
   buildCoins();
+  buildPad();
+  paintPinDots();
   updateCellTitles();
   render();
 
+  var bootReady = bootStore().then(function () {
+    bootPending = false;
+    refreshAll();
+    return bootSync();
+  }).catch(function () {
+    bootPending = false;
+    setSync('local');
+  });
+
   // expose a tiny debug hook for automated verification (no UI surface)
   window.__piggy = {
+    ready: function () { return bootReady; },
     state: function () { return JSON.parse(JSON.stringify(state)); },
     metrics: metrics,
-    add: addEntry
+    add: addEntry,
+    save: function () { save(); },
+    refresh: refreshAll,
+    sync: {
+      connect: connectSync,
+      pull: pullAndMerge,
+      push: function () { return pushRemote(true); },
+      status: function () {
+        return { token: !!sync.token, state: syncState, lastSyncAt: sync.lastSyncAt, lastError: sync.lastError, sha: sync.sha, salt: sync.salt, hasKey: !!aesKey };
+      },
+      pin: function (v) { return tryPinUnlock(v); }
+    },
+    crypto: { derive: deriveKey, encrypt: encryptWithKey, decrypt: decryptWithKey, b64e: b64e, b64d: b64d },
+    store: {
+      idb: function (k) { return idb.get(k); },
+      ls: function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+      lsSync: function () { try { return localStorage.getItem(SKEY); } catch (e) { return null; } }
+    }
   };
 })();
