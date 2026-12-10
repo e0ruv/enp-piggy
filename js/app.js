@@ -8,6 +8,7 @@
   var CELLS_MIN = 20, CELLS_MAX = 1200;
   var PLAN_VERSION = 2;       /* v2: 하루 65,000원 + 매달 10일 400,000원 */
   var LEGACY_DAILY = 72500;   /* v1 기본값 — 이 값만 새 플랜으로 옮긴다 */
+  var BONUS_FROM = '2027-01-10'; /* 매달 10일 +400,000원은 이 날(2027년 1월 10일)부터 시작한다 */
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var nf = new Intl.NumberFormat('ko-KR');
 
@@ -218,12 +219,13 @@
     return Number(state.monthlyBonusAmount) > 0 && Number(state.monthlyBonusDay) >= 1;
   }
 
-  /* 매달 보너스 저금 날인지 (플랜 기간 안에서만) */
+  /* 매달 보너스 저금 날인지 (BONUS_FROM 이후, 플랜 기간 안에서만) */
   function isBonusDay(dISO) {
     if (!bonusConfigured()) return false;
     var d = parseISO(dISO);
     if (!d) return false;
     if (dISO < state.startDate || dISO > state.targetDate) return false;
+    if (dISO < BONUS_FROM) return false;   /* 첫 보너스는 2027-01-10 */
     return d.getDate() === Number(state.monthlyBonusDay);
   }
 
@@ -245,6 +247,7 @@
     for (var k = -2; k <= 2; k++) {
       var s = iso(new Date(d.getFullYear(), d.getMonth() + k, day));
       if (s < state.startDate || s > state.targetDate) continue;
+      if (s < BONUS_FROM) continue;
       if (!best || Math.abs(diffDays(s, ref)) < Math.abs(diffDays(best, ref))) best = s;
     }
     return best;
@@ -260,6 +263,7 @@
     var daily = Math.max(0, Math.round(Number(c.daily) || 0));
     var bDay = Math.round(Number(c.bonusDay) || 0);
     var bAmt = Math.max(0, Math.round(Number(c.bonusAmt) || 0));
+    var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
     if (!daily && !bAmt) return out;
     var today = todayISO();
     var d = new Date(start.getFullYear(), start.getMonth(), start.getDate());
@@ -268,7 +272,7 @@
       guard++;
       var ds = iso(d);
       var amt = daily;
-      var isB = bAmt > 0 && bDay >= 1 && d.getDate() === bDay;
+      var isB = bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom);
       if (isB) { amt += bAmt; out.bonusCount++; if (ds >= today) out.bonusLeft++; }
       if (!amt) break;
       out.total += amt;
@@ -285,6 +289,7 @@
     return simulatePlan({
       goal: state.goal, daily: state.dailyGoal,
       bonusDay: state.monthlyBonusDay, bonusAmt: state.monthlyBonusAmount,
+      bonusFrom: BONUS_FROM,
       startDate: state.startDate, targetDate: state.targetDate
     });
   }
@@ -784,7 +789,7 @@
     el.pctLine.textContent = (m.pct >= 100 ? 100 : m.pct.toFixed(m.pct < 10 ? 1 : 0)) + '%';
     el.jarBadge.textContent = Math.round(m.pct) + '%';
     el.jarCaption.innerHTML = bonusConfigured()
-      ? '하루 <b>' + won(state.dailyGoal) + '</b> · ' + state.monthlyBonusDay + '일 <b>+' + compact(state.monthlyBonusAmount) + '</b>'
+      ? '하루 <b>' + won(state.dailyGoal) + '</b> · 1월부터 ' + state.monthlyBonusDay + '일 <b>+' + compact(state.monthlyBonusAmount) + '</b>'
       : '하루 <b>' + won(state.dailyGoal) + '</b>씩 ' + m.cells + '일';
 
     // 플랜 요약 (하루 + 매달 10일 보너스)
@@ -794,7 +799,7 @@
       el.ppBonus.classList.toggle('is-today', bonusToday);
       if (el.ppBonusAmt) el.ppBonusAmt.textContent = '+' + won(state.monthlyBonusAmount);
       var ppLabel = el.ppBonus.querySelector('i');
-      if (ppLabel) ppLabel.textContent = '매달 ' + state.monthlyBonusDay + '일';
+      if (ppLabel) ppLabel.textContent = '1월부터 ' + state.monthlyBonusDay + '일';
     }
 
     // today line
@@ -870,7 +875,7 @@
       if (el.bonusBtnSub) {
         el.bonusBtnSub.textContent = bonusToday
           ? '오늘은 ' + state.monthlyBonusDay + '일 · 눌러서 바로 저금'
-          : '매달 ' + state.monthlyBonusDay + '일 추가 저금 · 한 번에 기록';
+          : '매달 ' + state.monthlyBonusDay + '일 추가 저금 · 1월 10일부터';
       }
     }
 
@@ -1895,10 +1900,10 @@
     var start = $('setStart').value;
     var target = $('setTarget').value;
     var bits = [];
-    var sim = simulatePlan({ goal: goal, daily: daily, bonusDay: bDay, bonusAmt: bAmt, startDate: start, targetDate: target });
+    var sim = simulatePlan({ goal: goal, daily: daily, bonusDay: bDay, bonusAmt: bAmt, bonusFrom: BONUS_FROM, startDate: start, targetDate: target });
     if (goal > 0 && (daily > 0 || bAmt > 0) && sim.days > 0) {
       var planLine = '하루 ' + won(daily);
-      if (bAmt > 0 && bDay >= 1) planLine += ' + 매달 ' + bDay + '일 ' + won(bAmt);
+      if (bAmt > 0 && bDay >= 1) planLine += ' + 1월 ' + bDay + '일부터 매달 ' + won(bAmt);
       planLine += ' · ' + sim.days + '일';
       bits.push(planLine);
       if (sim.endDate) {
@@ -2159,6 +2164,7 @@
       days: planDayCount,
       cellDate: cellDate,
       isBonusDay: isBonusDay,
+      bonusFrom: function () { return BONUS_FROM; },
       dayAmount: dayPlanAmount,
       nearestBonus: nearestBonusDate,
       migrated: function () { return planMigrated; },
