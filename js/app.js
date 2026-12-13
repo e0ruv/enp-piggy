@@ -83,6 +83,8 @@
     return fmt(n);
   }
   function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n)); }
+  /* 한 덩어리로 붙여 두기 (줄바꿈은 ' · ' 자리에서만) */
+  function noBreak(s) { return String(s).replace(/ /g, '\u00a0'); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
 
   /* ---------- IndexedDB (localStorage 이중 백업) ---------- */
@@ -292,6 +294,42 @@
       bonusFrom: BONUS_FROM,
       startDate: state.startDate, targetDate: state.targetDate
     });
+  }
+
+  /* 실제 페이스: 지금 남은 금액을 플랜(하루 목표 + 매달 보너스)대로 모을 때 며칠 뒤에 닿는지.
+     내일을 1일로 세므로 오늘 저금을 이미 했는지와 관계없이 같은 값이 나온다.
+     목표일에 걸리지 않고, 닿을 때까지 계속 더한다. */
+  function paceProjection(remaining, cfg) {
+    var c = cfg || state;
+    var daily = Math.max(0, Math.round(Number(c.dailyGoal) || 0));
+    var bAmt = Math.max(0, Math.round(Number(c.monthlyBonusAmount) || 0));
+    var bDay = Math.round(Number(c.monthlyBonusDay) || 0);
+    var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
+    var startDate = c.startDate || state.startDate;
+    var left = Math.max(0, Math.round(Number(remaining) || 0));
+    var out = { remaining: left, days: 0, endDate: null, added: 0, bonusCount: 0, reachable: left <= 0 };
+    if (left <= 0) return out;
+    if (!daily && !bAmt) return out;
+    var guard = 0, d = new Date();
+    while (out.added < left && guard < 4000) {
+      guard++;
+      d = addDays(d, 1);
+      var ds = iso(d);
+      var amt = 0;
+      if (ds >= startDate) {
+        amt = daily;
+        if (bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom)) {
+          amt += bAmt;
+          out.bonusCount++;
+        }
+      }
+      out.added += amt;   /* 시작일 전·저금 없는 날은 날짜만 넘어간다 */
+      out.days++;
+      out.endDate = ds;
+    }
+    out.reachable = out.added >= left;
+    if (!out.reachable) { out.days = 0; out.endDate = null; }
+    return out;
   }
 
   var state = defaultState();
@@ -675,15 +713,9 @@
     var planReach = !!plan.endDate;
     var planEnd = plan.endDate;
 
-    /* 실제 페이스 예상 (지금까지의 하루 평균이 이어진다면) */
-    var realEnd = null, realNeeded = null;
-    if (remaining <= 0) {
-      realEnd = today;
-    } else if (pace > 0) {
-      var needDays = Math.ceil(remaining / pace);
-      realEnd = iso(addDays(new Date(), needDays));
-      realNeeded = needDays;
-    }
+    /* 실제 페이스 — 남은 금액을 지금 플랜(하루 목표 + 매달 보너스)대로 모을 때 며칠 더 모으면 되는지 */
+    var real = paceProjection(remaining);
+    var realEnd = real.endDate, realDays = real.days;
 
     var needPerDayForTarget = daysToTarget > 0 ? Math.ceil(remaining / daysToTarget) : null;
 
@@ -701,7 +733,7 @@
       planDays: plan.days, planEnd: planEnd, planReach: planReach, planHitDays: plan.hitDays,
       planTotal: plan.total, planShort: plan.short, planBonusCount: plan.bonusCount,
       bonusLeft: plan.bonusLeft || 0, bonusLeftAmt: bonusLeftAmt,
-      realEnd: realEnd, realNeeded: realNeeded,
+      realEnd: realEnd, realDays: realDays, realReachable: real.reachable, realBonusCount: real.bonusCount,
       daysToTarget: daysToTarget, needPerDayForTarget: needPerDayForTarget, needDailyExBonus: needDailyExBonus,
       streak: streak()
     };
@@ -728,6 +760,7 @@
     statPace: $('statPace'),
     etaPlan: $('etaPlan'),
     etaReal: $('etaReal'),
+    etaRealSub: $('etaRealSub'),
     etaTarget: $('etaTarget'),
     ppDaily: $('ppDaily'),
     ppBonus: $('ppBonus'),
@@ -838,10 +871,20 @@
     }
     if (m.remaining <= 0) {
       el.etaReal.innerHTML = '목표 달성 <span class="dday">🎉</span>';
-    } else if (m.realEnd) {
-      el.etaReal.innerHTML = fmtDateFull(m.realEnd) + ' <small>' + (m.realNeeded || 0) + '일 뒤</small>';
+      if (el.etaRealSub) el.etaRealSub.textContent = '남은 0원 · 이제 그만 모아도 돼요';
+    } else if (m.realDays > 0) {
+      el.etaReal.innerHTML = '앞으로 ' + m.realDays + '일';
+      var realSub = [
+        '남은 ' + compact(m.remaining) + '원',
+        bonusConfigured()
+          ? '하루 ' + compact(state.dailyGoal) + ' + ' + state.monthlyBonusDay + '일 ' + compact(state.monthlyBonusAmount) + ' 기준'
+          : '하루 ' + compact(state.dailyGoal) + ' 기준',
+        fmtDateFull(m.realEnd) + ' 예정' + (state.targetDate && m.realEnd > state.targetDate ? ' · 전역 후' : '')
+      ].map(noBreak).join(' · ');
+      if (el.etaRealSub) el.etaRealSub.textContent = realSub;
     } else {
-      el.etaReal.innerHTML = '첫 저금을 기다리는 중';
+      el.etaReal.innerHTML = '계산할 수 없어요';
+      if (el.etaRealSub) el.etaRealSub.textContent = '남은 ' + compact(m.remaining) + '원 · 하루 목표액을 넣어 주세요';
     }
     if (m.daysToTarget > 0) {
       var need = m.needPerDayForTarget;
@@ -2161,6 +2204,7 @@
     plan: {
       simulate: simulatePlan,
       projection: planProjection,
+      pace: paceProjection,
       days: planDayCount,
       cellDate: cellDate,
       isBonusDay: isBonusDay,
