@@ -332,6 +332,41 @@
     return out;
   }
 
+  /* 완주시 예상 총액: 지금 모은 금액 + 내일부터 목표일(목표일 포함)까지 플랜(하루 목표 + 매달 보너스)대로
+     계속 모았을 때의 총액. 목표일이 지났거나 더할 날이 없으면 지금 금액 그대로다. */
+  function finishProjection(currentTotal, cfg) {
+    var c = cfg || state;
+    var daily = Math.max(0, Math.round(Number(c.dailyGoal) || 0));
+    var bAmt = Math.max(0, Math.round(Number(c.monthlyBonusAmount) || 0));
+    var bDay = Math.round(Number(c.monthlyBonusDay) || 0);
+    var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
+    var startDate = c.startDate || state.startDate;
+    var target = c.targetDate || state.targetDate;
+    var base = Math.max(0, Math.round(Number(currentTotal) || 0));
+    var out = { base: base, total: base, added: 0, days: 0, bonusCount: 0 };
+    if ((!daily && !bAmt) || !parseISO(target)) return out;
+    var d = new Date();
+    var guard = 0;
+    while (guard < 1200) {
+      guard++;
+      d = addDays(d, 1);
+      var ds = iso(d);
+      if (ds > target) break;          /* 목표일까지 (목표일 포함) */
+      var amt = 0;
+      if (ds >= startDate) {
+        amt = daily;
+        if (bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom)) {
+          amt += bAmt;
+          out.bonusCount++;
+        }
+      }
+      out.added += amt;
+      out.days++;
+    }
+    out.total = base + out.added;
+    return out;
+  }
+
   var state = defaultState();
   var bootPending = true;
   var planMigrated = false;   /* 예전 기본값(72,500원)을 새 플랜으로 옮겼는지 */
@@ -717,6 +752,9 @@
     var real = paceProjection(remaining);
     var realEnd = real.endDate, realDays = real.days;
 
+    /* 완주시 — 목표일까지 계속 모았을 때의 예상 총액 */
+    var fin = finishProjection(t);
+
     var needPerDayForTarget = daysToTarget > 0 ? Math.ceil(remaining / daysToTarget) : null;
 
     /* 목표일까지 남은 보너스 날을 빼고 필요한 하루 금액 */
@@ -734,6 +772,7 @@
       planTotal: plan.total, planShort: plan.short, planBonusCount: plan.bonusCount,
       bonusLeft: plan.bonusLeft || 0, bonusLeftAmt: bonusLeftAmt,
       realEnd: realEnd, realDays: realDays, realReachable: real.reachable, realBonusCount: real.bonusCount,
+      finishTotal: fin.total, finishAdd: fin.added, finishDays: fin.days, finishBonusCount: fin.bonusCount,
       daysToTarget: daysToTarget, needPerDayForTarget: needPerDayForTarget, needDailyExBonus: needDailyExBonus,
       streak: streak()
     };
@@ -761,6 +800,7 @@
     etaPlan: $('etaPlan'),
     etaReal: $('etaReal'),
     etaRealSub: $('etaRealSub'),
+    etaFinish: $('etaFinish'),
     etaTarget: $('etaTarget'),
     ppDaily: $('ppDaily'),
     ppBonus: $('ppBonus'),
@@ -885,6 +925,18 @@
     } else {
       el.etaReal.innerHTML = '계산할 수 없어요';
       if (el.etaRealSub) el.etaRealSub.textContent = '남은 ' + compact(m.remaining) + '원 · 하루 목표액을 넣어 주세요';
+    }
+    /* 완주시 — 목표일까지 계속 모으면 목표일 기준 이만큼 */
+    if (el.etaFinish) {
+      if (m.finishAdd > 0) {
+        el.etaFinish.innerHTML = '완주시 <b>' + compact(m.finishTotal) + '원</b>';
+        el.etaFinish.title = won(m.finishTotal) + ' = 지금 ' + won(m.total) + ' + 앞으로 ' + won(m.finishAdd) + ' (' + m.finishDays + '일)';
+        el.etaFinish.hidden = false;
+      } else {
+        el.etaFinish.innerHTML = '완주시 —';
+        el.etaFinish.removeAttribute('title');
+        el.etaFinish.hidden = true;
+      }
     }
     if (m.daysToTarget > 0) {
       var need = m.needPerDayForTarget;
@@ -2205,6 +2257,7 @@
       simulate: simulatePlan,
       projection: planProjection,
       pace: paceProjection,
+      finish: finishProjection,
       days: planDayCount,
       cellDate: cellDate,
       isBonusDay: isBonusDay,
