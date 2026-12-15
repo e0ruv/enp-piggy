@@ -1,4 +1,4 @@
-/* ===== enp piggy — 1,000만원 저금통 ===== */
+/* ===== enp piggy — 800만원 저금통 ===== */
 (function () {
   'use strict';
 
@@ -6,13 +6,15 @@
   var SKEY = 'enp-piggy.sync.v1';
   var CELLS = 176;            /* 플랜 기간(시작일~목표일)에 맞춰 자동 재계산 */
   var CELLS_MIN = 20, CELLS_MAX = 1200;
-  var PLAN_VERSION = 3;       /* v3: 하루 44,000원 + 매달 10일 400,000원 (2027-01-10 ~ 2027-07-04) */
-  var PLAN_GOAL = 10000000;   /* v3 목표 1,000만원 */
-  var PLAN_DAILY = 44000;     /* v3 하루 목표 */
-  var PLAN_START = '2027-01-10'; /* v3 시작일 */
+  var PLAN_VERSION = 4;       /* v4: 하루 32,000원 + 매달 10일 400,000원 (2027-01-10 ~ 2027-07-04) */
+  var PLAN_GOAL = 8000000;    /* v4 목표 800만원 */
+  var PLAN_DAILY = 32000;     /* v4 하루 목표 */
+  var PLAN_START = '2027-01-10'; /* v4 시작일 */
   var LEGACY_DAILY = 72500;   /* v1 기본값 — 이 값만 새 플랜으로 옮긴다 */
-  var V2_DAILY = 65000;       /* v2 하루 목표 — v3에서 38,000원으로 옮긴다 */
-  var V2_GOAL = 15000000;     /* v2 목표 — v3에서 1,000만원으로 옮긴다 */
+  var V2_DAILY = 65000;       /* v2 하루 목표 — v4에서 32,000원으로 옮긴다 */
+  var V2_GOAL = 15000000;     /* v2 목표 — v4에서 800만원으로 옮긴다 */
+  var V3_DAILY = 44000;       /* v3 하루 목표 — v4에서 32,000원으로 옮긴다 */
+  var V3_GOAL = 10000000;     /* v3 목표 — v4에서 800만원으로 옮긴다 */
   var BONUS_FROM = '2027-01-10'; /* 매달 10일 +400,000원은 이 날(2027년 1월 10일)부터 시작한다 */
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var nf = new Intl.NumberFormat('ko-KR');
@@ -374,7 +376,7 @@
 
   var state = defaultState();
   var bootPending = true;
-  var planMigrated = false;   /* 예전 기본값(72,500원·65,000원)을 새 플랜으로 옮겼는지 */
+  var planMigrated = false;   /* 예전 기본값(72,500원·65,000원·44,000원)을 새 플랜으로 옮겼는지 */
 
   function uid() {
     return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -400,12 +402,12 @@
     return out;
   }
 
-  /* 예전 플랜(v1·v2)의 기본값만 새 플랜(v3) 값으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
+  /* 예전 플랜(v1·v2·v3)의 기본값만 새 플랜(v4) 값으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
   function migratePlanValue(pv, goal, daily, startDate) {
     var out = { goal: goal, daily: daily, startDate: startDate };
     if (Math.round(Number(pv) || 0) >= PLAN_VERSION) return out;
-    if (daily === LEGACY_DAILY || daily === V2_DAILY) out.daily = PLAN_DAILY;
-    if (goal === V2_GOAL) out.goal = PLAN_GOAL;
+    if (daily === LEGACY_DAILY || daily === V2_DAILY || daily === V3_DAILY) out.daily = PLAN_DAILY;
+    if (goal === V2_GOAL || goal === V3_GOAL) out.goal = PLAN_GOAL;
     /* 새 플랜 기간(2027-01-10 ~ 2027-07-04)으로 기간도 옮긴다. 예전 기간의 기록은 entries로 남는다. */
     if (!parseISO(startDate) || startDate < PLAN_START) out.startDate = PLAN_START;
     return out;
@@ -427,7 +429,7 @@
     if (!(bDay >= 1 && bDay <= 31)) bDay = base.monthlyBonusDay;
     if (bAmt === null || !isFinite(bAmt) || bAmt < 0) bAmt = legacy ? base.monthlyBonusAmount : 0;
     if (legacy) {
-      /* v1(72,500원)·v2(65,000원·1,500만원·2026-12-10 시작) 기본값을 쓰던 기기/암호화 파일만 새 플랜으로 옮긴다. */
+      /* v1(72,500원)·v2(65,000원·1,500만원·2026-12-10 시작)·v3(44,000원·1,000만원) 기본값을 쓰던 기기/암호화 파일만 새 플랜으로 옮긴다. */
       var mig = migratePlanValue(pv, goal, daily, startDate);
       daily = mig.daily;
       goal = mig.goal;
@@ -2261,7 +2263,7 @@
     refreshAll();
     return bootSync();
   }).then(function (r) {
-    /* 이 기기에 예전 기본값(72,500원·65,000원)이 저장돼 있었다면 새 플랜으로 옮기고 알려 준다. */
+    /* 이 기기에 예전 기본값(72,500원·65,000원·44,000원)이 저장돼 있었다면 새 플랜으로 옮기고 알려 준다. */
     if (planMigrated) {
       save({ silent: true });
       updateCellTitles();
