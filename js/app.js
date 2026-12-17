@@ -1040,16 +1040,20 @@
   }
 
   function animateNumber(node, from, to) {
+    /* 여러 애니메이션이 겹치면 뒤에 시작한 것만 살아남도록 세기를 매긴다 */
+    node._animSeq = (node._animSeq || 0) + 1;
+    var seq = node._animSeq;
+    if (node._raf) { cancelAnimationFrame(node._raf); node._raf = null; }
     if (from === to) { node.textContent = fmt(to); return; }
     var start = performance.now();
     var dur = 620;
-    if (node._raf) cancelAnimationFrame(node._raf);
     function step(t) {
+      if (seq !== node._animSeq) return;   /* 그 사이 새 숫자가 들어왔으면 멈춘다 */
       var p = clamp((t - start) / dur, 0, 1);
       var e = 1 - Math.pow(1 - p, 3);
       node.textContent = fmt(from + (to - from) * e);
       if (p < 1) node._raf = requestAnimationFrame(step);
-      else node.textContent = fmt(to);
+      else { node.textContent = fmt(to); node._raf = null; }
     }
     node._raf = requestAnimationFrame(step);
   }
