@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07090c">
-<meta name="description" content="하루 35,000원 · 목표 700만원 저금통. 199일 챌린지 스탬프 보드와 입출금 기록.">
+<meta name="description" content="하루 32,000원 · 목표 600만원 저금통. 176일 챌린지 스탬프 보드와 입출금 기록.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="enp piggy">
-<title>enp piggy — 700만원 저금통</title>
+<title>enp piggy — 600만원 저금통</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=8">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=8">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=8">
-<link rel="manifest" href="manifest.webmanifest?v=12">
-<meta property="og:title" content="enp piggy — 700만원 저금통">
-<meta property="og:description" content="하루 35,000원 · 목표 700만원 저금통. 199일 챌린지 스탬프 보드와 입출금 기록.">
+<link rel="manifest" href="manifest.webmanifest?v=13">
+<meta property="og:title" content="enp piggy — 600만원 저금통">
+<meta property="og:description" content="하루 32,000원 · 목표 600만원 저금통. 176일 챌린지 스탬프 보드와 입출금 기록.">
 <meta property="og:image" content="https://e0ruv.github.io/enp-piggy/icons/icon-512.png?v=8">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="css/style.css?v=14">
+<link rel="stylesheet" href="css/style.css?v=15">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -31,7 +31,7 @@
       </div>
       <div class="brand-text">
         <h1>enp piggy</h1>
-        <span>700만원 저금통</span>
+        <span>600만원 저금통</span>
       </div>
     </div>
     <button class="icon-btn" id="settingsBtn" aria-label="설정" title="설정">
@@ -57,9 +57,9 @@
             <span class="dot-sep">·</span>
             <b class="accent" id="pctLine">0%</b> 달성
           </p>
-          <p class="today-line" id="todayLine">오늘 0원 · 목표 35,000원</p>
+          <p class="today-line" id="todayLine">오늘 0원 · 목표 32,000원</p>
           <div class="plan-pills" id="planPills">
-            <span class="pp"><i>하루</i><b id="ppDaily">35,000원</b></span>
+            <span class="pp"><i>하루</i><b id="ppDaily">32,000원</b></span>
             <span class="pp bonus" id="ppBonus" hidden><i>매달 10일</i><b id="ppBonusAmt"></b></span>
           </div>
         </div>
@@ -106,7 +106,7 @@
             </svg>
             <span class="jar-badge" id="jarBadge">0%</span>
           </div>
-          <p class="jar-caption" id="jarCaption">하루 <b>35,000원</b>씩 199일</p>
+          <p class="jar-caption" id="jarCaption">하루 <b>32,000원</b>씩 176일</p>
         </div>
       </div>
 
@@ -159,7 +159,7 @@
       <div class="quick">
         <button class="quick-main" id="quickMain">
           <span class="qm-label" id="qmLabel">오늘 저금</span>
-          <span class="qm-amount" id="qmAmount">+35,000원</span>
+          <span class="qm-amount" id="qmAmount">+32,000원</span>
         </button>
         <button class="quick-sub" data-quick="half"><span id="halfLabel">+17,500</span></button>
         <button class="quick-sub" data-quick="tenth"><span id="tenthLabel">+3,500</span></button>
@@ -216,12 +216,12 @@
     <!-- 일일 챌린지 보드 (목표÷하루목표 칸) -->
     <section class="card board-card" aria-label="일일 챌린지 보드">
       <div class="card-head">
-        <h2 id="boardTitle">199일 챌린지</h2>
-        <span class="pill" id="boardCount">0 / 199칸</span>
+        <h2 id="boardTitle">176일 챌린지</h2>
+        <span class="pill" id="boardCount">0 / 176칸</span>
       </div>
       <div class="milestones" id="milestones"></div>
-      <div class="board" id="board" aria-label="700만원까지 칸 스탬프"></div>
-      <p class="board-note">1칸 = 하루 <b id="cellLabel">35,000원</b> · 총 <span id="boardCells">199</span>칸<br><span id="bonusNote" hidden><i class="lg-dot"></i>매달 10일 <b id="bonusNoteAmt"></b> 추가 저금 날</span></p>
+      <div class="board" id="board" aria-label="600만원까지 칸 스탬프"></div>
+      <p class="board-note">1칸 = 하루 <b id="cellLabel">32,000원</b> · 총 <span id="boardCells">176</span>칸<br><span id="bonusNote" hidden><i class="lg-dot"></i>매달 10일 <b id="bonusNoteAmt"></b> 추가 저금 날</span></p>
     </section>
 
     <div class="split">
@@ -243,7 +243,7 @@
         <ul class="history-list" id="historyList"></ul>
         <div class="empty" id="historyEmpty">
           <p>아직 기록이 없어요</p>
-          <span>+35,000원 버튼으로 첫 칸을 채워 보세요</span>
+          <span>+32,000원 버튼으로 첫 칸을 채워 보세요</span>
         </div>
       </section>
     </div>
@@ -438,6 +438,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="fx" id="fx" aria-hidden="true"></div>
 
-<script src="js/app.js?v=14"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>
