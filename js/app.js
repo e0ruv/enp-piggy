@@ -1,4 +1,4 @@
-/* ===== enp piggy — 600만원 저금통 ===== */
+/* ===== enp piggy — 550만원 저금통 ===== */
 (function () {
   'use strict';
 
@@ -6,27 +6,30 @@
   var SKEY = 'enp-piggy.sync.v1';
   var CELLS = 176;            /* 플랜 기간(시작일~목표일)에 맞춰 자동 재계산 */
   var CELLS_MIN = 20, CELLS_MAX = 1200;
-  var PLAN_VERSION = 7;       /* v7: 하루 32,000원 · 매달 보너스 없음 (2027-01-10 ~ 2027-07-04) */
-  var PLAN_GOAL = 6000000;    /* v7 목표 600만원 */
-  var PLAN_DAILY = 32000;     /* v7 하루 목표 */
-  var PLAN_START = '2027-01-10'; /* v7 시작일 */
-  var PLAN_BONUS = 0;         /* v7 매달 보너스 없음 */
+  var PLAN_VERSION = 8;       /* v8: 첫날 500,000원 스타트 + 하루 30,000원 · 매달 보너스 없음 (2027-01-10 ~ 2027-07-04) */
+  var PLAN_GOAL = 5500000;    /* v8 목표 550만원 */
+  var PLAN_DAILY = 30000;     /* v8 하루 목표 (2일차부터) */
+  var PLAN_FIRST_DAY = 500000; /* v8 첫날(시작일) 스타트 금액 — 첫날은 하루 목표 대신 이 금액 */
+  var PLAN_START = '2027-01-10'; /* v8 시작일 */
+  var PLAN_BONUS = 0;         /* v8 매달 보너스 없음 */
   var LEGACY_DAILY = 72500;   /* v1 기본값 — 이 값만 새 플랜으로 옮긴다 */
-  var V1_DAILY = 100000;      /* v1 첫 기본값 — v7에서 32,000원으로 옮긴다 */
-  var V1_GOAL = 20000000;     /* v1 첫 목표 — v7에서 600만원으로 옮긴다 */
-  var V2_DAILY = 65000;       /* v2 하루 목표 — v7에서 32,000원으로 옮긴다 */
-  var V2_GOAL = 15000000;     /* v2 목표 — v7에서 600만원으로 옮긴다 */
-  var V3_DAILY = 44000;       /* v3 하루 목표 — v7에서 32,000원으로 옮긴다 */
-  var V3_GOAL = 10000000;     /* v3 목표 — v7에서 600만원으로 옮긴다 */
-  var V4_DAILY = 32000;       /* v4 하루 목표 — v7 하루 목표와 같다 */
-  var V4_GOAL = 8000000;      /* v4 목표 — v7에서 600만원으로 옮긴다 */
-  var V5_DAILY = 40000;       /* v5 하루 목표 — v7에서 32,000원으로 옮긴다 */
-  var V5_GOAL = 7000000;      /* v5 목표 — v7에서 600만원으로 옮긴다 */
-  var V5_START = '2027-01-10'; /* v5·v7 기본 시작일 — v6 기기(2026-12-18)를 v7에서 2027-01-10으로 옮긴다 */
-  var V6_DAILY = 35000;       /* v6 하루 목표 — v7에서 32,000원으로 옮긴다 */
-  var V6_GOAL = 7000000;      /* v6 목표 — v7에서 600만원으로 옮긴다 */
-  var V6_START = '2026-12-18'; /* v6 기본 시작일 — v7에서 2027-01-10으로 옮긴다 */
-  var V4_BONUS = 400000;      /* v4 매달 10일 보너스 — v7에서도 0원(제거)으로 옮긴다 */
+  var V1_DAILY = 100000;      /* v1 첫 기본값 — v8에서 30,000원으로 옮긴다 */
+  var V1_GOAL = 20000000;     /* v1 첫 목표 — v8에서 550만원으로 옮긴다 */
+  var V2_DAILY = 65000;       /* v2 하루 목표 — v8에서 30,000원으로 옮긴다 */
+  var V2_GOAL = 15000000;     /* v2 목표 — v8에서 550만원으로 옮긴다 */
+  var V3_DAILY = 44000;       /* v3 하루 목표 — v8에서 30,000원으로 옮긴다 */
+  var V3_GOAL = 10000000;     /* v3 목표 — v8에서 550만원으로 옮긴다 */
+  var V4_DAILY = 32000;       /* v4 하루 목표 — v8에서 30,000원으로 옮긴다 */
+  var V4_GOAL = 8000000;      /* v4 목표 — v8에서 550만원으로 옮긴다 */
+  var V5_DAILY = 40000;       /* v5 하루 목표 — v8에서 30,000원으로 옮긴다 */
+  var V5_GOAL = 7000000;      /* v5 목표 — v8에서 550만원으로 옮긴다 */
+  var V5_START = '2027-01-10'; /* v5·v7·v8 기본 시작일 — v6 기기(2026-12-18)를 v8에서 2027-01-10으로 옮긴다 */
+  var V6_DAILY = 35000;       /* v6 하루 목표 — v8에서 30,000원으로 옮긴다 */
+  var V6_GOAL = 7000000;      /* v6 목표 — v8에서 550만원으로 옮긴다 */
+  var V6_START = '2026-12-18'; /* v6 기본 시작일 — v8에서 2027-01-10으로 옮긴다 */
+  var V7_DAILY = 32000;       /* v7 하루 목표 — v8에서 30,000원으로 옮긴다 (V4_DAILY와 같다) */
+  var V7_GOAL = 6000000;      /* v7 목표 — v8에서 550만원으로 옮긴다 */
+  var V4_BONUS = 400000;      /* v4 매달 10일 보너스 — v8에서도 0원(제거)으로 옮긴다 */
   var BONUS_FROM = '2027-01-10'; /* 설정에서 매달 보너스를 다시 넣으면 이 날부터 적용한다 */
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var nf = new Intl.NumberFormat('ko-KR');
@@ -211,6 +214,7 @@
     return {
       planVersion: PLAN_VERSION,
       goal: PLAN_GOAL,
+      firstDayGoal: PLAN_FIRST_DAY,
       dailyGoal: PLAN_DAILY,
       monthlyBonusDay: 10,
       monthlyBonusAmount: PLAN_BONUS,
@@ -250,11 +254,12 @@
     return d.getDate() === Number(state.monthlyBonusDay);
   }
 
-  /* 그 날 플랜이 부르는 금액 (하루 목표 + 보너스) */
+  /* 그 날 플랜이 부르는 금액 (첫날은 스타트 금액, 그 밖의 날은 하루 목표 + 보너스) */
   function dayPlanAmount(dISO) {
-    var amt = Number(state.dailyGoal) || 0;
-    if (isBonusDay(dISO)) amt += Number(state.monthlyBonusAmount) || 0;
-    return amt;
+    var bonus = isBonusDay(dISO) ? (Number(state.monthlyBonusAmount) || 0) : 0;
+    var first = Number(state.firstDayGoal) || 0;
+    if (first > 0 && dISO === state.startDate) return first + bonus;
+    return (Number(state.dailyGoal) || 0) + bonus;
   }
 
   /* 오늘/기준일과 가장 가까운 보너스 날짜 */
@@ -274,7 +279,7 @@
     return best;
   }
 
-  /* 플랜 시뮬레이션: 하루 목표 + 매달 보너스로 며칠 만에 목표에 닿는지 */
+  /* 플랜 시뮬레이션: 첫날 스타트 금액 + (2일차부터) 하루 목표 + 매달 보너스로 며칠 만에 목표에 닿는지 */
   function simulatePlan(cfg) {
     var c = cfg || {};
     var out = { days: 0, total: 0, endDate: null, hitDays: 0, bonusCount: 0, bonusLeft: 0, short: 0, lastDay: null };
@@ -282,17 +287,18 @@
     if (!start || !end) return out;
     var goal = Math.max(1, Math.round(Number(c.goal) || 0));
     var daily = Math.max(0, Math.round(Number(c.daily) || 0));
+    var first = Math.max(0, Math.round(Number(c.firstDayGoal) || 0));
     var bDay = Math.round(Number(c.bonusDay) || 0);
     var bAmt = Math.max(0, Math.round(Number(c.bonusAmt) || 0));
     var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
-    if (!daily && !bAmt) return out;
+    if (!daily && !bAmt && !first) return out;
     var today = todayISO();
     var d = new Date(start.getFullYear(), start.getMonth(), start.getDate());
     var guard = 0;
     while (d <= end && guard < 1200) {
       guard++;
       var ds = iso(d);
-      var amt = daily;
+      var amt = (out.days === 0 && first > 0) ? first : daily;   /* 첫날은 스타트 금액, 다음 날부터 하루 목표 */
       var isB = bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom);
       if (isB) { amt += bAmt; out.bonusCount++; if (ds >= today) out.bonusLeft++; }
       if (!amt) break;
@@ -308,19 +314,20 @@
 
   function planProjection() {
     return simulatePlan({
-      goal: state.goal, daily: state.dailyGoal,
+      goal: state.goal, daily: state.dailyGoal, firstDayGoal: state.firstDayGoal,
       bonusDay: state.monthlyBonusDay, bonusAmt: state.monthlyBonusAmount,
       bonusFrom: BONUS_FROM,
       startDate: state.startDate, targetDate: state.targetDate
     });
   }
 
-  /* 실제 페이스: 지금 남은 금액을 플랜(하루 목표 + 매달 보너스)대로 모을 때 며칠 뒤에 닿는지.
+  /* 실제 페이스: 지금 남은 금액을 플랜(첫날 스타트 금액 + 하루 목표 + 매달 보너스)대로 모을 때 며칠 뒤에 닿는지.
      내일을 1일로 세므로 오늘 저금을 이미 했는지와 관계없이 같은 값이 나온다.
      목표일에 걸리지 않고, 닿을 때까지 계속 더한다. */
   function paceProjection(remaining, cfg) {
     var c = cfg || state;
     var daily = Math.max(0, Math.round(Number(c.dailyGoal) || 0));
+    var first = Math.max(0, Math.round(Number(c.firstDayGoal) || 0));
     var bAmt = Math.max(0, Math.round(Number(c.monthlyBonusAmount) || 0));
     var bDay = Math.round(Number(c.monthlyBonusDay) || 0);
     var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
@@ -328,7 +335,7 @@
     var left = Math.max(0, Math.round(Number(remaining) || 0));
     var out = { remaining: left, days: 0, endDate: null, added: 0, bonusCount: 0, reachable: left <= 0 };
     if (left <= 0) return out;
-    if (!daily && !bAmt) return out;
+    if (!daily && !bAmt && !first) return out;
     var guard = 0, d = new Date();
     while (out.added < left && guard < 4000) {
       guard++;
@@ -336,7 +343,7 @@
       var ds = iso(d);
       var amt = 0;
       if (ds >= startDate) {
-        amt = daily;
+        amt = (first > 0 && ds === startDate) ? first : daily;
         if (bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom)) {
           amt += bAmt;
           out.bonusCount++;
@@ -351,11 +358,12 @@
     return out;
   }
 
-  /* 완주시 예상 총액: 지금 모은 금액 + 내일부터 목표일(목표일 포함)까지 플랜(하루 목표 + 매달 보너스)대로
+  /* 완주시 예상 총액: 지금 모은 금액 + 내일부터 목표일(목표일 포함)까지 플랜(첫날 스타트 금액 + 하루 목표 + 매달 보너스)대로
      계속 모았을 때의 총액. 목표일이 지났거나 더할 날이 없으면 지금 금액 그대로다. */
   function finishProjection(currentTotal, cfg) {
     var c = cfg || state;
     var daily = Math.max(0, Math.round(Number(c.dailyGoal) || 0));
+    var first = Math.max(0, Math.round(Number(c.firstDayGoal) || 0));
     var bAmt = Math.max(0, Math.round(Number(c.monthlyBonusAmount) || 0));
     var bDay = Math.round(Number(c.monthlyBonusDay) || 0);
     var bFrom = c.bonusFrom === undefined ? BONUS_FROM : c.bonusFrom;
@@ -363,7 +371,7 @@
     var target = c.targetDate || state.targetDate;
     var base = Math.max(0, Math.round(Number(currentTotal) || 0));
     var out = { base: base, total: base, added: 0, days: 0, bonusCount: 0 };
-    if ((!daily && !bAmt) || !parseISO(target)) return out;
+    if ((!daily && !bAmt && !first) || !parseISO(target)) return out;
     var d = new Date();
     var guard = 0;
     while (guard < 1200) {
@@ -373,7 +381,7 @@
       if (ds > target) break;          /* 목표일까지 (목표일 포함) */
       var amt = 0;
       if (ds >= startDate) {
-        amt = daily;
+        amt = (first > 0 && ds === startDate) ? first : daily;
         if (bAmt > 0 && bDay >= 1 && d.getDate() === bDay && (!bFrom || ds >= bFrom)) {
           amt += bAmt;
           out.bonusCount++;
@@ -414,18 +422,18 @@
     return out;
   }
 
-  /* 예전 플랜(v1·v2·v3·v4·v5·v6)의 기본값만 새 플랜(v7) 값으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
+  /* 예전 플랜(v1·v2·v3·v4·v5·v6·v7)의 기본값만 새 플랜(v8) 값으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
   function migratePlanValue(pv, goal, daily, startDate) {
     var out = { goal: goal, daily: daily, startDate: startDate };
     if (Math.round(Number(pv) || 0) >= PLAN_VERSION) return out;
-    if (daily === V1_DAILY || daily === LEGACY_DAILY || daily === V2_DAILY || daily === V3_DAILY || daily === V4_DAILY || daily === V5_DAILY || daily === V6_DAILY) out.daily = PLAN_DAILY;
-    if (goal === V1_GOAL || goal === V2_GOAL || goal === V3_GOAL || goal === V4_GOAL || goal === V5_GOAL || goal === V6_GOAL) out.goal = PLAN_GOAL;
+    if (daily === V1_DAILY || daily === LEGACY_DAILY || daily === V2_DAILY || daily === V3_DAILY || daily === V4_DAILY || daily === V5_DAILY || daily === V6_DAILY || daily === V7_DAILY) out.daily = PLAN_DAILY;
+    if (goal === V1_GOAL || goal === V2_GOAL || goal === V3_GOAL || goal === V4_GOAL || goal === V5_GOAL || goal === V6_GOAL || goal === V7_GOAL) out.goal = PLAN_GOAL;
     /* 새 플랜 기간(2027-01-10 ~ 2027-07-04)으로 기간도 옮긴다. 예전 기본 시작일(2026-12-18·2027-01-10)만 옮기고, 그 뒤로 직접 정한 날짜는 둔다. 예전 기간의 기록은 entries로 남는다. */
     if (!parseISO(startDate) || startDate <= V5_START || startDate <= V6_START) out.startDate = PLAN_START;
     return out;
   }
 
-  /* 예전 플랜(v1~v6)의 매달 보너스 기본값(400,000원·0원)은 v7에서도 0원으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
+  /* 예전 플랜(v1~v7)의 매달 보너스 기본값(400,000원·0원)은 v8에서도 0원으로 옮긴다. 직접 바꿔 쓴 값은 그대로 둔다. */
   function migrateBonusValue(pv, bAmt) {
     if (Math.round(Number(pv) || 0) >= PLAN_VERSION) return Math.max(0, Math.round(Number(bAmt) || 0));
     var n = Number(bAmt);
@@ -442,6 +450,9 @@
     var legacy = pv < PLAN_VERSION;
     var daily = Number(p.dailyGoal) > 0 ? Math.round(Number(p.dailyGoal)) : base.dailyGoal;
     var goal = Number(p.goal) > 0 ? Math.round(Number(p.goal)) : base.goal;
+    /* 첫날 스타트 금액 — v8에서 새로 생긴 값이라 예전 저장분에는 없다(0원도 허용) */
+    var firstDay = (p.firstDayGoal !== undefined && p.firstDayGoal !== null && isFinite(Number(p.firstDayGoal)) && Number(p.firstDayGoal) >= 0)
+      ? Math.round(Number(p.firstDayGoal)) : base.firstDayGoal;
     var startDate = parseISO(p.startDate) ? p.startDate : base.startDate;
     var targetDate = parseISO(p.targetDate) ? p.targetDate : base.targetDate;
     var bDay = Math.round(Number(p.monthlyBonusDay) || 0);
@@ -450,11 +461,12 @@
     if (bAmt === null || !isFinite(bAmt) || bAmt < 0) bAmt = 0;
     if (legacy) {
       /* v1(72,500원)·v2(65,000원·1,500만원·2026-12-10 시작)·v3(44,000원·1,000만원)·v4(32,000원·800만원·보너스 400,000원)·
-         v5(40,000원·700만원·2027-01-10 시작)·v6(35,000원·700만원·2026-12-18 시작) 기본값을 쓰던 기기/암호화 파일만 새 플랜(v7)으로 옮긴다. */
+         v5(40,000원·700만원·2027-01-10 시작)·v6(35,000원·700만원·2026-12-18 시작)·v7(32,000원·600만원·2027-01-10 시작) 기본값을 쓰던 기기/암호화 파일만 새 플랜(v8)으로 옮긴다. */
       var mig = migratePlanValue(pv, goal, daily, startDate);
       daily = mig.daily;
       goal = mig.goal;
       startDate = mig.startDate;
+      firstDay = PLAN_FIRST_DAY;
       bAmt = migrateBonusValue(pv, bAmt);
       if (targetDate < startDate) targetDate = base.targetDate;
       planMigrated = true;
@@ -463,6 +475,7 @@
     var s = {
       planVersion: PLAN_VERSION,
       goal: goal,
+      firstDayGoal: firstDay,
       dailyGoal: daily,
       monthlyBonusDay: bDay,
       monthlyBonusAmount: Math.round(bAmt),
@@ -673,6 +686,7 @@
       v: 1,
       planVersion: state.planVersion || PLAN_VERSION,
       goal: state.goal,
+      firstDayGoal: state.firstDayGoal,
       dailyGoal: state.dailyGoal,
       monthlyBonusDay: state.monthlyBonusDay,
       monthlyBonusAmount: state.monthlyBonusAmount,
@@ -689,7 +703,7 @@
       .map(function (e) { return [e.id, e.date, e.amount, e.memo, e.ts]; });
     var dl = Object.keys(o.del || {}).sort().map(function (k) { return [k, o.del[k]]; });
     return JSON.stringify([
-      Number(o.planVersion) || 0, o.goal, o.dailyGoal,
+      Number(o.planVersion) || 0, o.goal, Number(o.firstDayGoal) || 0, o.dailyGoal,
       Number(o.monthlyBonusDay) || 0, Number(o.monthlyBonusAmount) || 0,
       o.startDate, o.targetDate, es, dl
     ]);
@@ -704,7 +718,7 @@
       return !(t && t >= (e.ts || 0));
     });
     return {
-      planVersion: s.planVersion, goal: s.goal, dailyGoal: s.dailyGoal,
+      planVersion: s.planVersion, goal: s.goal, firstDayGoal: s.firstDayGoal, dailyGoal: s.dailyGoal,
       monthlyBonusDay: s.monthlyBonusDay, monthlyBonusAmount: s.monthlyBonusAmount,
       startDate: s.startDate, targetDate: s.targetDate, entries: entries, del: s.del
     };
@@ -729,6 +743,7 @@
     if (remoteSaved > localSaved) {
       state.planVersion = r.planVersion;
       state.goal = r.goal;
+      state.firstDayGoal = r.firstDayGoal;
       state.dailyGoal = r.dailyGoal;
       state.monthlyBonusDay = r.monthlyBonusDay;
       state.monthlyBonusAmount = r.monthlyBonusAmount;
@@ -768,7 +783,7 @@
   }
   function achievedDays() {
     var map = dayNet();
-    return Object.keys(map).filter(function (k) { return map[k] >= state.dailyGoal; }).length;
+    return Object.keys(map).filter(function (k) { return map[k] >= dayPlanAmount(k); }).length;
   }
   function metrics() {
     var goal = state.goal;
@@ -850,6 +865,8 @@
     etaRealSub: $('etaRealSub'),
     etaFinish: $('etaFinish'),
     etaTarget: $('etaTarget'),
+    ppFirst: $('ppFirst'),
+    ppFirstAmt: $('ppFirstAmt'),
     ppDaily: $('ppDaily'),
     ppBonus: $('ppBonus'),
     ppBonusAmt: $('ppBonusAmt'),
@@ -871,6 +888,8 @@
     boardCells: $('boardCells'),
     milestones: $('milestones'),
     cellLabel: $('cellLabel'),
+    cellFirstWrap: $('cellFirstWrap'),
+    cellFirstLabel: $('cellFirstLabel'),
     monthlyList: $('monthlyList'),
     monthCount: $('monthCount'),
     historyList: $('historyList'),
@@ -902,6 +921,7 @@
     var today = todayISO();
     var bonusToday = isBonusDay(today);
     var planToday = dayPlanAmount(today) || state.dailyGoal;
+    var firstGoal = Number(state.firstDayGoal) || 0;   /* 첫날(시작일) 스타트 금액 */
 
     // numbers
     animateNumber(el.totalMain, lastTotal === null ? 0 : lastTotal, m.total);
@@ -910,10 +930,14 @@
     el.pctLine.textContent = (m.pct >= 100 ? 100 : m.pct.toFixed(m.pct < 10 ? 1 : 0)) + '%';
     el.jarBadge.textContent = Math.round(m.pct) + '%';
     el.jarCaption.innerHTML = bonusConfigured()
-      ? '하루 <b>' + won(state.dailyGoal) + '</b> · 1월부터 ' + state.monthlyBonusDay + '일 <b>+' + compact(state.monthlyBonusAmount) + '</b>'
-      : '하루 <b>' + won(state.dailyGoal) + '</b>씩 ' + m.cells + '일';
+      ? (firstGoal > 0 ? '첫날 <b>' + won(firstGoal) + '</b> · ' : '') + '하루 <b>' + won(state.dailyGoal) + '</b> · 1월부터 ' + state.monthlyBonusDay + '일 <b>+' + compact(state.monthlyBonusAmount) + '</b>'
+      : (firstGoal > 0 ? '첫날 <b>' + won(firstGoal) + '</b> · ' : '') + '하루 <b>' + won(state.dailyGoal) + '</b>씩 ' + m.cells + '일';
 
-    // 플랜 요약 (하루 + 매달 10일 보너스)
+    // 플랜 요약 (첫날 스타트 + 하루 + 매달 10일 보너스)
+    if (el.ppFirst) {
+      el.ppFirst.hidden = !(firstGoal > 0);
+      if (el.ppFirstAmt) el.ppFirstAmt.textContent = won(firstGoal);
+    }
     if (el.ppDaily) el.ppDaily.textContent = won(state.dailyGoal);
     if (el.ppBonus) {
       el.ppBonus.hidden = !bonusConfigured();
@@ -965,8 +989,8 @@
       var realSub = [
         '남은 ' + compact(m.remaining) + '원',
         bonusConfigured()
-          ? '하루 ' + compact(state.dailyGoal) + ' + ' + state.monthlyBonusDay + '일 ' + compact(state.monthlyBonusAmount) + ' 기준'
-          : '하루 ' + compact(state.dailyGoal) + ' 기준',
+          ? (firstGoal > 0 ? '첫날 ' + compact(firstGoal) + ' + ' : '') + '하루 ' + compact(state.dailyGoal) + ' + ' + state.monthlyBonusDay + '일 ' + compact(state.monthlyBonusAmount) + ' 기준'
+          : (firstGoal > 0 ? '첫날 ' + compact(firstGoal) + ' + 하루 ' + compact(state.dailyGoal) : '하루 ' + compact(state.dailyGoal) + ' 기준'),
         fmtDateFull(m.realEnd) + ' 예정' + (state.targetDate && m.realEnd > state.targetDate ? ' · 전역 후' : '')
       ].map(noBreak).join(' · ');
       if (el.etaRealSub) el.etaRealSub.textContent = realSub;
@@ -1000,11 +1024,13 @@
       el.etaTarget.innerHTML = fmtDateFull(state.targetDate) + ' <small>' + Math.abs(m.daysToTarget) + '일 지남</small>';
     }
 
-    // quick buttons
+    // quick buttons (시작일에는 첫날 스타트 금액으로)
     var half = Math.round(state.dailyGoal / 2);
     var tenth = Math.round(state.dailyGoal / 10);
-    el.qmLabel.textContent = mode === 'out' ? '오늘 출금' : '오늘 저금';
-    el.qmAmount.textContent = (mode === 'out' ? '−' : '+') + won(state.dailyGoal);
+    var firstToday = mode === 'in' && today === state.startDate && firstGoal > 0;
+    var quickAmt = firstToday ? firstGoal : Number(state.dailyGoal);
+    el.qmLabel.textContent = mode === 'out' ? '오늘 출금' : (firstToday ? '첫날 스타트' : '오늘 저금');
+    el.qmAmount.textContent = (mode === 'out' ? '−' : '+') + won(quickAmt);
     el.halfLabel.textContent = (mode === 'out' ? '−' : '+') + fmt(half);
     el.tenthLabel.textContent = (mode === 'out' ? '−' : '+') + fmt(tenth);
     el.quickMain.classList.toggle('out', mode === 'out');
@@ -1089,16 +1115,20 @@
 
   function updateCellTitles() {
     var cv = Number(state.dailyGoal) > 0 ? Number(state.dailyGoal) : state.goal / CELLS;
+    var first = Number(state.firstDayGoal) || 0;
     cellNodes.forEach(function (c, i) {
       var cd = cellDate(i);
       var isB = isBonusDay(cd);
       var amt = dayPlanAmount(cd) || cv;
-      var label = fmtDateShort(cd) + ' · ' + won(amt) + (isB ? ' (보너스 날)' : '') + ' · ' + (i + 1) + '일차';
+      var tag = (i === 0 && first > 0) ? ' (첫날 스타트)' : (isB ? ' (보너스 날)' : '');
+      var label = fmtDateShort(cd) + ' · ' + won(amt) + tag + ' · ' + (i + 1) + '일차';
       c.title = label;
       c.setAttribute('aria-label', label);
       c.classList.toggle('bonus', isB);
     });
     if (el.cellLabel) el.cellLabel.textContent = won(Math.round(cv));
+    if (el.cellFirstWrap) el.cellFirstWrap.hidden = !(first > 0);
+    if (el.cellFirstLabel) el.cellFirstLabel.textContent = won(first);
     if (el.bonusNote) {
       el.bonusNote.hidden = !bonusConfigured();
       if (bonusConfigured() && el.bonusNoteAmt) el.bonusNoteAmt.textContent = '+' + compact(state.monthlyBonusAmount);
@@ -1989,7 +2019,10 @@
   el.balDate.value = todayISO();
 
   $('quickMain').addEventListener('click', function () {
-    addEntry(state.dailyGoal, todayISO(), '', mode);
+    var today = todayISO();
+    var firstToday = mode === 'in' && today === state.startDate && Number(state.firstDayGoal) > 0;
+    var amt = firstToday ? Number(state.firstDayGoal) : Number(state.dailyGoal);
+    addEntry(amt, today, firstToday ? '첫날 스타트' : '', mode);
   });
 
   Array.prototype.forEach.call(document.querySelectorAll('.quick-sub'), function (b) {
@@ -2029,6 +2062,7 @@
   /* ---------- settings ---------- */
   function openSettings() {
     $('setGoal').value = fmt(state.goal);
+    $('setFirstDay').value = state.firstDayGoal ? fmt(state.firstDayGoal) : '';
     $('setDaily').value = fmt(state.dailyGoal);
     $('setBonusDay').value = String(state.monthlyBonusDay || '');
     $('setBonusAmt').value = state.monthlyBonusAmount ? fmt(state.monthlyBonusAmount) : '';
@@ -2041,15 +2075,16 @@
 
   function updatePaceHint() {
     var goal = Number(digitsOf($('setGoal').value)) || 0;
+    var firstDay = Number(digitsOf($('setFirstDay').value)) || 0;
     var daily = Number(digitsOf($('setDaily').value)) || 0;
     var bDay = Number(digitsOf($('setBonusDay').value)) || 0;
     var bAmt = Number(digitsOf($('setBonusAmt').value)) || 0;
     var start = $('setStart').value;
     var target = $('setTarget').value;
     var bits = [];
-    var sim = simulatePlan({ goal: goal, daily: daily, bonusDay: bDay, bonusAmt: bAmt, bonusFrom: BONUS_FROM, startDate: start, targetDate: target });
-    if (goal > 0 && (daily > 0 || bAmt > 0) && sim.days > 0) {
-      var planLine = '하루 ' + won(daily);
+    var sim = simulatePlan({ goal: goal, daily: daily, firstDayGoal: firstDay, bonusDay: bDay, bonusAmt: bAmt, bonusFrom: BONUS_FROM, startDate: start, targetDate: target });
+    if (goal > 0 && (daily > 0 || bAmt > 0 || firstDay > 0) && sim.days > 0) {
+      var planLine = (firstDay > 0 ? '첫날 ' + won(firstDay) + ' + ' : '') + '하루 ' + won(daily);
       if (bAmt > 0 && bDay >= 1) planLine += ' + 1월 ' + bDay + '일부터 매달 ' + won(bAmt);
       planLine += ' · ' + sim.days + '일';
       bits.push(planLine);
@@ -2070,7 +2105,7 @@
     $('paceHint').innerHTML = bits.join('<br>') || '목표 금액과 하루 목표액을 입력해 주세요';
   }
 
-  ['setGoal', 'setDaily', 'setBonusAmt'].forEach(function (id) {
+  ['setGoal', 'setFirstDay', 'setDaily', 'setBonusAmt'].forEach(function (id) {
     var node = $(id);
     node.addEventListener('input', function () {
       var d = digitsOf(node.value).slice(0, 12);
@@ -2091,6 +2126,7 @@
 
   $('saveSettings').addEventListener('click', function () {
     var goal = Number(digitsOf($('setGoal').value));
+    var firstDay = Number(digitsOf($('setFirstDay').value)) || 0;
     var daily = Number(digitsOf($('setDaily').value));
     var bDay = Number(digitsOf($('setBonusDay').value)) || 0;
     var bAmt = Number(digitsOf($('setBonusAmt').value)) || 0;
@@ -2102,6 +2138,7 @@
     if (!parseISO(target)) { toast('목표일을 확인해 주세요'); return; }
     if (bAmt > 0 && !(bDay >= 1 && bDay <= 31)) { toast('매달 추가 저금일은 1~31일 사이로 넣어 주세요'); return; }
     state.goal = Math.round(goal);
+    state.firstDayGoal = Math.round(firstDay);
     state.dailyGoal = Math.round(daily);
     state.monthlyBonusDay = bAmt > 0 ? bDay : (bDay >= 1 ? bDay : 10);
     state.monthlyBonusAmount = Math.round(bAmt);
@@ -2122,6 +2159,7 @@
       planVersion: state.planVersion || PLAN_VERSION,
       exportedAt: new Date().toISOString(),
       goal: state.goal,
+      firstDayGoal: state.firstDayGoal,
       dailyGoal: state.dailyGoal,
       monthlyBonusDay: state.monthlyBonusDay,
       monthlyBonusAmount: state.monthlyBonusAmount,
@@ -2167,6 +2205,11 @@
         var impMig = migratePlanValue(p.planVersion, impGoal, impDaily, impStart);
         state.goal = impMig.goal;
         state.dailyGoal = impMig.daily;
+        /* 첫날 스타트 금액 — v8부터 생긴 값이라 예전 백업 파일에는 없으니 새 기본값으로 */
+        var impFirst = (p.firstDayGoal !== undefined && p.firstDayGoal !== null && isFinite(Number(p.firstDayGoal)) && Number(p.firstDayGoal) >= 0)
+          ? Math.round(Number(p.firstDayGoal)) : PLAN_FIRST_DAY;
+        if ((Number(p.planVersion) || 0) < PLAN_VERSION) impFirst = PLAN_FIRST_DAY;
+        state.firstDayGoal = impFirst;
         if (p.monthlyBonusAmount !== undefined) {
           state.monthlyBonusAmount = migrateBonusValue(p.planVersion, p.monthlyBonusAmount);
           var bd = Math.round(Number(p.monthlyBonusDay) || 0);
@@ -2294,7 +2337,7 @@
       save({ silent: true });
       updateCellTitles();
       refreshAll();
-      toast('새 플랜 반영 · 하루 ' + won(state.dailyGoal) + (bonusConfigured() ? ' + 매달 ' + state.monthlyBonusDay + '일 ' + won(state.monthlyBonusAmount) : ' · ' + planDayCount() + '일'));
+      toast('새 플랜 반영 · ' + (Number(state.firstDayGoal) > 0 ? '첫날 ' + won(state.firstDayGoal) + ' · ' : '') + '하루 ' + won(state.dailyGoal) + (bonusConfigured() ? ' + 매달 ' + state.monthlyBonusDay + '일 ' + won(state.monthlyBonusAmount) : ' · ' + planDayCount() + '일'));
     }
     return r;
   }).catch(function () {
